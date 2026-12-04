@@ -968,6 +968,12 @@
     ctx.fillText(`CARGO: ${state.cargo.length}   BANKED: ${state.bankedCount}/6`, 30, 106);
     ctx.fillStyle = PALETTE.amber;
     ctx.fillText(`CREDITS: ${state.credits} cr`, 30, 125);
+    if (audio.muted) {
+      ctx.fillStyle = PALETTE.coral;
+      ctx.textAlign = 'right';
+      ctx.fillText('AUDIO MUTED', 262, 125);
+      ctx.textAlign = 'left';
+    }
 
     // Top-right Mini-Radar
     const rx = canvas.width - 96;
