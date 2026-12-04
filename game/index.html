@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astralis Drift — Space Exploration</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" width="1280" height="720" aria-label="Astralis Drift space exploration game"></canvas>
+
+    <div id="overlay-title" class="overlay visible">
+      <div class="card">
+        <div class="eyebrow">SECTOR VELA RIFT // SV-09</div>
+        <h1>ASTRALIS DRIFT</h1>
+        <p class="subtitle">Chart 6 anomalous worlds, collect exo-samples, manage fuel &amp; oxygen, and return to Helios Outpost.</p>
+        <div class="controls-grid">
+          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd><span>Thrust &amp; Steer</span></div>
+          <div><kbd>SPACE</kbd><span>Hold to Scan / Dock</span></div>
+          <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd><span>Upgrades at Outpost</span></div>
+          <div><kbd>R</kbd> / <kbd>M</kbd><span>Restart / Mute Audio</span></div>
+        </div>
+        <button id="btn-launch" class="primary-btn" type="button">LAUNCH EXPEDITION</button>
+      </div>
+    </div>
+
+    <div id="overlay-end" class="overlay">
+      <div class="card">
+        <div id="end-eyebrow" class="eyebrow">MISSION STATUS</div>
+        <h2 id="end-title">EXPEDITION COMPLETE</h2>
+        <p id="end-reason" class="subtitle"></p>
+        <div id="end-stats" class="stats-row"></div>
+        <button id="btn-restart" class="primary-btn" type="button">LAUNCH NEW EXPEDITION (R)</button>
+      </div>
+    </div>
+
+    <div id="upgrade-dock" class="dock-panel">
+      <div class="dock-header">
+        <span>HELIOS OUTPOST — DOCKED</span>
+        <span class="dock-hint">Refueled &amp; O2 Restored</span>
+      </div>
+      <div class="dock-buttons">
+        <button class="upg-btn" data-upg="thrusters" type="button">
+          <strong>[1] Ion Thrusters</strong>
+          <span id="upg-thrusters-meta">Lv 1 · 120 cr</span>
+        </button>
+        <button class="upg-btn" data-upg="tanks" type="button">
+          <strong>[2] Cryo Tanks</strong>
+          <span id="upg-tanks-meta">Lv 1 · 140 cr</span>
+        </button>
+        <button class="upg-btn" data-upg="scanner" type="button">
+          <strong>[3] Deep Scanner</strong>
+          <span id="upg-scanner-meta">Lv 1 · 130 cr</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
