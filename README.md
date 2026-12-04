@@ -1,5 +1,11 @@
 # Astralis Drift
 
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/mroisxyz/astralis-drift/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/mroisxyz/astralis-drift/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
+Built for [make.fun's "Make the best space exploration game" bounty](https://make.fun/bounty/best-space-exploration-game-20261204-1200).
+
 **Astralis Drift** is an original offline 2D space exploration game built with vanilla HTML5 Canvas and procedural WebAudio (zero external dependencies, zero network requests). Pilot the survey vessel *SV-09 Astralis* across the uncharted Vela Rift sector to locate and scan 6 distinct anomalous worlds, manage your Fuel and Oxygen reserves, dodge drifting space hazards, and return exo-samples to Helios Outpost to bank discoveries and install ship upgrades.
 
 ## Controls
