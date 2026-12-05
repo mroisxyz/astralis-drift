@@ -1,4 +1,4 @@
-# Astralis Drift
+# Kepler Nocturne
 
 [![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 [![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/mroisxyz/astralis-drift/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
@@ -6,12 +6,13 @@
 
 Built for [make.fun's "Make the best space exploration game" bounty](https://make.fun/bounty/best-space-exploration-game-20261204-1200).
 
-**Astralis Drift** is an original offline 2D space exploration game built with vanilla HTML5 Canvas and procedural WebAudio (zero external dependencies, zero network requests). Pilot the survey vessel *SV-09 Astralis* across the uncharted Vela Rift sector to locate and scan 6 distinct anomalous worlds, manage your Fuel and Oxygen reserves, dodge drifting space hazards, and return exo-samples to Helios Outpost to bank discoveries and install ship upgrades.
+**Kepler Nocturne** is an original offline 2D space exploration game built with procedural offscreen 3D-shaded planet textures, HTML5 Canvas, and WebAudio synthesis (zero external dependencies, zero network requests). Pilot the twin-boom survey vessel *KSV-04 Nocturne* across 3 concentric risk zones around the star **Kepler Prime** to chart 6 unique worlds, unlock ship-changing relics, solar-scoop fuel from the star's corona while managing heat, deploy deep-space Fuel/O2 Relay Buoys, and bank exo-samples at **Solace Station**.
 
 ## Controls
-- **`WASD` / `Arrow Keys`** (or click-hold on canvas): Thrust & steer
-- **`SPACE`** (hold): Scan anomalous world when inside its orbital ring (or launch from title screen)
-- **`1` / `2` / `3`**: Purchase ship upgrades while docked at Helios Outpost (Ion Thrusters, Cryo Tanks, Deep Scanner)
+- **`WASD` / `Arrow Keys`** (or click-hold on canvas): Inertial thrust & gravity-assisted drift
+- **`SPACE`** (hold): Project telemetry scan beam when inside a world's scan perimeter
+- **`B`**: Deploy a remote Fuel/O2 Relay Buoy in deep space
+- **`1` / `2` / `3`**: Install ship upgrades while docked at Solace Station (Ion Drive, Cryo Tanks, Deep Array)
 - **`R`**: Instant restart
 - **`M`**: Mute / unmute procedural WebAudio
 
@@ -23,11 +24,16 @@ Built for [make.fun's "Make the best space exploration game" bounty](https://mak
   ```
 
 ## How to Win
-Scan all **6 anomalous worlds** (`Kaelen-IV`, `Aurelia-V`, `Pyros-IX`, `Thalassa-II`, `Relay-07`, `Vela-Singularity`) and return to **Helios Outpost** to bank all `6/6` exo-samples before running out of Oxygen or Fuel.
+Scan all **6 procedural worlds** (`Cinder-I`, `Halcyon-III`, `Vespera-VI`, `Glacies-VIII`, `Monolith-0`, `Erebus Rift`), harness their unlocked Relics, and return safely to **Solace Station** to bank `6/6` exo-samples before exhausting Oxygen, Fuel, or Corona Heat tolerance.
 
-## Files
-- `main.ts` — Node 22 entrypoint that packages `game/`, `screenshots/`, and `dossier.json`
-- `vendor/makefun-game.ts` — Unmodified make.fun dossier builder from the official kit
-- `game/index.html`, `game/style.css`, `game/game.js` — Complete offline playable game
-- `screenshots/1-scan.jpg` .. `4-complete.jpg` — 4 gameplay screenshots rendered from the game
-- `DESIGN.md`, `NOTES.md`, `LICENSE` (MIT)
+## Architecture (`game/src/`)
+- `config.js` — Color palette, risk zones, upgrade catalog, and 6 world + relic definitions
+- `rng.js` — Deterministic Mulberry32 PRNG and 2D fBm value noise
+- `textures.js` — Procedural offscreen 3D-shaded planet sprite baker (Lambertian terminator + Fresnel atmosphere)
+- `world.js` — Star system, orbiting moons, nebulae, asteroid belts, and relay buoys
+- `ship.js` — Inertial physics, gravity assist, curved ion-drift trail, solar scooping, fuel return-range
+- `scanner.js` — Telemetry scan lock, shockwaves, relic bonuses, and discovery log
+- `audio.js` — Procedural WebAudio synthesizer
+- `render.js` — Layered space renderer (star corona, front/back planet rings, ship, scan cone)
+- `hud.js` — Diegetic telemetry gauges, tactical sector radar with fuel-range ring, discovery log, relic banner
+- `main.js` — Game loop, upgrade dock, keyboard/mouse controls, deterministic shot presets

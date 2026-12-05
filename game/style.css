@@ -1,10 +1,10 @@
 :root {
-  --void: #070b14;
-  --nebula: #151e36;
-  --cyan: #38e8ff;
-  --amber: #ffb84d;
-  --coral: #ff5c7a;
-  --white: #f0f6ff;
+  --void: #050811;
+  --navy: #0b1324;
+  --cyan: #4ce8ff;
+  --amber: #ffb648;
+  --coral: #ff5b6e;
+  --white: #f2f7ff;
 }
 
 * {
@@ -40,8 +40,8 @@ html, body {
   max-width: 1280px;
   max-height: 720px;
   aspect-ratio: 16 / 9;
-  border: 1px solid rgba(56, 232, 255, 0.22);
-  box-shadow: 0 0 40px rgba(7, 11, 20, 0.9);
+  border: 1px solid rgba(76, 232, 255, 0.25);
+  box-shadow: 0 0 48px rgba(0, 0, 0, 0.9);
   background: var(--void);
 }
 
@@ -51,8 +51,8 @@ html, body {
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(7, 11, 20, 0.68);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 8, 17, 0.56);
+  backdrop-filter: blur(3px);
   z-index: 10;
 }
 
@@ -61,13 +61,13 @@ html, body {
 }
 
 .card {
-  width: min(560px, 90vw);
+  width: min(580px, 90vw);
   padding: 28px 32px;
-  background: rgba(21, 30, 54, 0.94);
-  border: 1px solid rgba(56, 232, 255, 0.45);
+  background: rgba(11, 19, 36, 0.94);
+  border: 1px solid rgba(76, 232, 255, 0.48);
   border-radius: 12px;
   text-align: center;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.65);
 }
 
 .eyebrow {
@@ -88,7 +88,7 @@ html, body {
 .subtitle {
   font-size: 14px;
   line-height: 1.5;
-  color: rgba(240, 246, 255, 0.82);
+  color: rgba(242, 247, 255, 0.84);
   margin-bottom: 20px;
 }
 
@@ -97,8 +97,8 @@ html, body {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   text-align: left;
-  background: rgba(7, 11, 20, 0.6);
-  border: 1px solid rgba(56, 232, 255, 0.18);
+  background: rgba(5, 8, 17, 0.62);
+  border: 1px solid rgba(76, 232, 255, 0.2);
   border-radius: 8px;
   padding: 12px 14px;
   margin-bottom: 22px;
@@ -111,16 +111,12 @@ html, body {
   gap: 8px;
 }
 
-.controls-grid span {
-  color: rgba(240, 246, 255, 0.85);
-}
-
 kbd {
   display: inline-block;
   padding: 2px 7px;
   border-radius: 4px;
-  background: rgba(56, 232, 255, 0.14);
-  border: 1px solid rgba(56, 232, 255, 0.45);
+  background: rgba(76, 232, 255, 0.14);
+  border: 1px solid rgba(76, 232, 255, 0.45);
   color: var(--cyan);
   font-family: monospace;
   font-size: 12px;
@@ -132,7 +128,7 @@ kbd {
   padding: 12px 28px;
   border-radius: 8px;
   border: 1px solid var(--cyan);
-  background: linear-gradient(135deg, rgba(56, 232, 255, 0.22), rgba(56, 232, 255, 0.08));
+  background: linear-gradient(135deg, rgba(76, 232, 255, 0.25), rgba(76, 232, 255, 0.08));
   color: var(--white);
   font-size: 15px;
   font-weight: 700;
@@ -141,24 +137,24 @@ kbd {
 }
 
 .primary-btn:hover {
-  background: rgba(56, 232, 255, 0.32);
+  background: rgba(76, 232, 255, 0.36);
   transform: translateY(-1px);
 }
 
 .stats-row {
   display: flex;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
 
 .stat-pill {
-  background: rgba(7, 11, 20, 0.65);
-  border: 1px solid rgba(255, 184, 77, 0.35);
+  background: rgba(5, 8, 17, 0.68);
+  border: 1px solid rgba(255, 182, 72, 0.4);
   border-radius: 8px;
   padding: 8px 14px;
-  min-width: 110px;
+  min-width: 105px;
 }
 
 .stat-pill .label {
@@ -176,18 +172,17 @@ kbd {
 
 .dock-panel {
   position: absolute;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 16px;
+  right: 16px;
   display: none;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 16px;
-  background: rgba(21, 30, 54, 0.92);
-  border: 1px solid rgba(255, 184, 77, 0.55);
+  padding: 12px 14px;
+  background: rgba(11, 19, 36, 0.94);
+  border: 1px solid rgba(255, 182, 72, 0.62);
   border-radius: 10px;
   z-index: 6;
-  min-width: 520px;
+  width: 550px;
 }
 
 .dock-panel.visible {
@@ -197,8 +192,8 @@ kbd {
 .dock-header {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  letter-spacing: 0.12em;
   color: var(--amber);
   font-weight: 700;
 }
@@ -221,8 +216,8 @@ kbd {
   gap: 3px;
   padding: 8px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(56, 232, 255, 0.32);
-  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(76, 232, 255, 0.35);
+  background: rgba(5, 8, 17, 0.78);
   color: var(--white);
   font-size: 12px;
   transition: border-color 0.12s ease, background 0.12s ease;
@@ -230,7 +225,7 @@ kbd {
 
 .upg-btn:hover:not(:disabled) {
   border-color: var(--cyan);
-  background: rgba(56, 232, 255, 0.14);
+  background: rgba(76, 232, 255, 0.16);
 }
 
 .upg-btn:disabled {
