@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kepler Nocturne — Dual-Scale Deep Space Exploration</title>
+  <title>Kepler Nocturne — 4-Sector Cartography, Surface Core-Drilling &amp; Corona Shadow-Hopping</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -14,16 +14,16 @@
 
     <div id="overlay-title" class="overlay visible">
       <div class="card">
-        <div class="eyebrow">SECTOR KEPLER RIFT // KSV-04 &amp; NR-04 ROVER</div>
+        <div class="eyebrow">4-SECTOR GRAND ATLAS // KSV-04 &amp; NR-04 ROVER</div>
         <h1>KEPLER NOCTURNE</h1>
-        <p class="subtitle">Pilot across 3 cosmic risk zones, land your surface rover on alien worlds, outrun Solar CME flares, deploy Relay Buoys, and claim ship-altering relics.</p>
+        <p class="subtitle">Chart 18 worlds across 4 Warp-linked sectors, core-drill alien surface relics, shadow-hop behind planets during Solar CME storms, and refit at Solace Shipyard.</p>
         <div class="controls-grid">
           <div><kbd>WASD</kbd> / <kbd>Arrows</kbd><span>Thrust / Drive Rover</span></div>
-          <div><kbd>SPACE</kbd><span>Scan / Extract Crystal</span></div>
+          <div><kbd>SPACE</kbd><span>Scan / Core-Drill Relic</span></div>
           <div><kbd>L</kbd><span>Land Rover / Launch Orbit</span></div>
-          <div><kbd>TAB</kbd><span>Tactical Star-Chart</span></div>
+          <div><kbd>TAB</kbd> / <kbd>J</kbd><span>Grand Atlas / Jump Gate</span></div>
           <div><kbd>B</kbd><span>Deploy Relay Buoy</span></div>
-          <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>R</kbd><span>Upgrades / Restart</span></div>
+          <div><kbd>1</kbd>–<kbd>4</kbd> / <kbd>R</kbd><span>Shipyard Refit / Restart</span></div>
         </div>
         <button id="btn-launch" class="primary-btn" type="button">LAUNCH EXPEDITION</button>
       </div>
@@ -32,7 +32,7 @@
     <div id="overlay-end" class="overlay">
       <div class="card">
         <div id="end-eyebrow" class="eyebrow">MISSION STATUS</div>
-        <h2 id="end-title">KEPLER RIFT CHARTED</h2>
+        <h2 id="end-title">KEPLER ATLAS CHARTED</h2>
         <p id="end-reason" class="subtitle"></p>
         <div id="end-stats" class="stats-row"></div>
         <button id="btn-restart" class="primary-btn" type="button">NEW EXPEDITION (R)</button>
@@ -41,8 +41,8 @@
 
     <div id="upgrade-dock" class="dock-panel">
       <div class="dock-header">
-        <span>SOLACE STATION — DOCKED</span>
-        <span class="dock-hint">FUEL &amp; O2 RESTORED · PRESS 1–3 TO UPGRADE</span>
+        <span>SOLACE SHIPYARD REFIT — DOCKED</span>
+        <span class="dock-hint">FUEL &amp; O2 RESTORED · PRESS 1–4</span>
       </div>
       <div class="dock-buttons">
         <button class="upg-btn" data-upg="thrusters" type="button">
@@ -57,12 +57,18 @@
           <strong>[3] Deep Array</strong>
           <span id="upg-scanner-meta">Lv 1 · 130 cr</span>
         </button>
+        <button class="upg-btn" data-upg="drill" type="button">
+          <strong>[4] Core Drill</strong>
+          <span id="upg-drill-meta">Lv 1 · 150 cr</span>
+        </button>
       </div>
     </div>
   </div>
 
   <script src="src/config.js"></script>
   <script src="src/rng.js"></script>
+  <script src="src/sectors.js"></script>
+  <script src="src/codex.js"></script>
   <script src="src/textures.js"></script>
   <script src="src/world.js"></script>
   <script src="src/route.js"></script>

@@ -1,4 +1,4 @@
-// Kepler Nocturne V3 — Main game loop, dual-scale landing, star-chart, upgrades, and deterministic shot staging
+// Kepler Nocturne V4 — Main game loop, 4-sector jumps, dual-scale landing, shipyard refits, and 4 unique shots
 
 let gameCanvas = null;
 let gameCtx = null;
@@ -13,12 +13,14 @@ const inputKeys = Object.create(null);
 const pointerState = { down: false, x: 0, y: 0 };
 
 function createGameState(seed) {
-  const world = createWorld(seed);
+  const world = createWorld(seed, 0);
   const ship = createShip(world.outpost);
   return {
     mode: 'title',
-    viewMode: 'space', // 'space' | 'surface'
+    viewMode: 'space',
     starChartOpen: false,
+    sectorId: 0,
+    visitedSectors: { 0: true },
     seed,
     rng: createRng(seed + 9001),
     time: 0,
@@ -27,6 +29,7 @@ function createGameState(seed) {
     camera: { x: world.planets[2].x - 110, y: world.planets[2].y, shake: 0 },
     ship,
     surface: null,
+    codex: createCodex(),
     flare: {
       countdown: WORLD_CONFIG.flareCycleSeconds,
       active: false,
@@ -35,14 +38,14 @@ function createGameState(seed) {
     },
     routeOverrideTarget: null,
     routeOverrideUrgent: false,
-    upgrades: { thrusters: 1, tanks: 1, scanner: 1 },
+    upgrades: { thrusters: 1, tanks: 1, scanner: 1, drill: 1 },
     relics: {},
     credits: 0,
     cargo: [],
     bankedCount: 0,
     log: [
-      { text: 'Solace Station: KSV-04 Nocturne launch systems green.', kind: 'info' },
-      { text: 'Directive: Scan 6 worlds, land rover [L], claim relics.', kind: 'info' },
+      { text: 'Solace Station: KSV-04 Nocturne launch systems green.', kind: 'info', icon: 'station' },
+      { text: 'Directive: Chart 4 sectors (18 worlds), drill cores [L], jump [J].', kind: 'info', icon: 'biosphere' },
     ],
     particles: [],
     popups: [],
@@ -63,7 +66,7 @@ function syncDockUI(state) {
   if (!show) return;
   for (const btn of domRefs.upgButtons) {
     const key = btn.dataset.upg;
-    const lv = state.upgrades[key];
+    const lv = state.upgrades[key] || 1;
     const maxLv = UPGRADE_CATALOG[key].maxLevel;
     const cost = getUpgradeCost(state, key);
     const meta = document.getElementById(`upg-${key}-meta`);
@@ -79,26 +82,21 @@ function syncDockUI(state) {
 
 function syncLandButton(state) {
   if (!domRefs) return;
-  const landable = state.mode === 'playing' && state.viewMode === 'space' && !state.starChartOpen
-    ? findLandablePlanet(state)
-    : null;
-  const showLand = Boolean(landable) || (state.mode === 'playing' && state.viewMode === 'surface');
-  domRefs.btnLand.classList.toggle('visible', showLand);
-  if (state.viewMode === 'surface') {
-    domRefs.btnLand.textContent = '[L] LAUNCH TO ORBIT';
-  } else if (landable) {
-    domRefs.btnLand.textContent = `[L] LAND ON ${landable.name.toUpperCase()}`;
-  }
+  const landable = state.mode === 'playing' && state.viewMode === 'space' && !state.starChartOpen ? findLandablePlanet(state) : null;
+  const show = Boolean(landable) || (state.mode === 'playing' && state.viewMode === 'surface');
+  domRefs.btnLand.classList.toggle('visible', show);
+  if (state.viewMode === 'surface') domRefs.btnLand.textContent = '[L] LAUNCH TO ORBIT';
+  else if (landable) domRefs.btnLand.textContent = `[L] LAND ON ${landable.name.toUpperCase()}`;
 }
 
 function purchaseUpgrade(key) {
   if (!gameState || gameState.mode !== 'playing' || !gameState.ship.docked) return;
-  const lv = gameState.upgrades[key];
+  const lv = gameState.upgrades[key] || 1;
   if (lv >= UPGRADE_CATALOG[key].maxLevel) return;
   const cost = getUpgradeCost(gameState, key);
   if (gameState.credits < cost) return;
   gameState.credits -= cost;
-  gameState.upgrades[key] += 1;
+  gameState.upgrades[key] = lv + 1;
   if (key === 'tanks') {
     gameState.ship.maxFuel = 100 + (gameState.upgrades.tanks - 1) * 35;
     gameState.ship.maxOxygen = 100 + (gameState.upgrades.tanks - 1) * 35;
@@ -106,7 +104,7 @@ function purchaseUpgrade(key) {
     gameState.ship.oxygen = gameState.ship.maxOxygen;
   }
   gameAudio.playDock();
-  addLog(gameState, `Solace Upgrade: ${UPGRADE_CATALOG[key].label} Lv ${gameState.upgrades[key]} online.`, 'bank');
+  addLog(gameState, `Shipyard Refit: ${UPGRADE_CATALOG[key].label} Lv ${gameState.upgrades[key]} online.`, 'bank', 'station');
   addPopup(gameState, gameState.ship.x, gameState.ship.y - 32, `${UPGRADE_CATALOG[key].label.toUpperCase()} LV ${gameState.upgrades[key]}`, PALETTE.cyan);
   syncDockUI(gameState);
 }
@@ -117,7 +115,7 @@ function enterSurfaceLanding(state, planet) {
   state.starChartOpen = false;
   state.surface = createSurfaceMission(planet, state.seed);
   state.audio.playDock();
-  addLog(state, `Landed NR-04 Rover on ${planet.name} surface.`, 'info');
+  addLog(state, `Landed NR-04 Rover on ${planet.name} surface.`, 'info', 'biosphere');
   syncDockUI(state);
   syncLandButton(state);
 }
@@ -128,7 +126,7 @@ function launchToOrbit(state) {
   state.viewMode = 'space';
   state.surface = null;
   state.audio.playDock();
-  addLog(state, `KSV-04 Nocturne ascended back to ${planetName} orbit.`, 'info');
+  addLog(state, `KSV-04 Nocturne ascended back to ${planetName} orbit.`, 'info', 'station');
   syncDockUI(state);
   syncLandButton(state);
 }
@@ -149,14 +147,14 @@ function triggerEnd(state, won, reason) {
     domRefs.btnLand.classList.remove('visible');
     domRefs.endEyebrow.textContent = won ? 'EXPEDITION COMPLETE' : 'SIGNAL LOST';
     domRefs.endEyebrow.style.color = won ? PALETTE.cyan : PALETTE.coral;
-    domRefs.endTitle.textContent = won ? 'KEPLER RIFT CHARTED' : 'VESSEL LOST';
+    domRefs.endTitle.textContent = won ? 'KEPLER ATLAS CHARTED' : 'VESSEL LOST';
     domRefs.endReason.textContent = reason;
+    const summary = getCodexSummary(state);
     const mins = Math.floor(state.elapsed / 60);
     const secs = Math.floor(state.elapsed % 60).toString().padStart(2, '0');
-    const relicCount = Object.keys(state.relics).length;
     domRefs.endStats.innerHTML = `
-      <div class="stat-pill"><span class="label">WORLDS</span><span class="val">${state.bankedCount}/6</span></div>
-      <div class="stat-pill"><span class="label">RELICS</span><span class="val">${relicCount}/6</span></div>
+      <div class="stat-pill"><span class="label">CODEX</span><span class="val">${summary.worldsCharted}/${summary.totalWorlds}</span></div>
+      <div class="stat-pill"><span class="label">CORES</span><span class="val">${summary.coresDrilled}/${summary.totalSites}</span></div>
       <div class="stat-pill"><span class="label">CREDITS</span><span class="val">${state.credits} cr</span></div>
       <div class="stat-pill"><span class="label">TIME</span><span class="val">${mins}:${secs}</span></div>
     `;
@@ -199,7 +197,7 @@ function seedDeterministicSparks(state, x, y, count, color) {
   }
 }
 
-// Deterministic choreography for the 4 contact-sheet screenshots
+// 4 completely distinct deterministic V4 screenshots (strict anti-repetition between Shot 1 and Shot 4!)
 function applyShotPreset(state, shot) {
   if (!shot) return;
   state.mode = 'playing';
@@ -208,23 +206,20 @@ function applyShotPreset(state, shot) {
   domRefs.endOverlay.classList.remove('visible');
 
   if (shot === 'cover') {
-    // 1-cover.jpg: Upscaled KSV-04 Nocturne banking with drift ribbon + RCS puffs scanning ringed 3D Vespera-VI
-    // inside dense 3D asteroid belt, nearby derelict wreck, comet, plotted route (-24 FUEL · 18s), FLARE 03:42
-    const p0 = state.planets[0];
-    const p1 = state.planets[1];
+    // 1-cover.jpg: Grand Multi-Sector Vista — Vespera-VI (glittering rings) + Kepler Jump Gate on right
     const p2 = state.planets[2];
-    p0.scanned = true;
-    p0.banked = true;
-    p1.scanned = true;
-    state.cargo.push(p1);
+    state.planets[0].scanned = true; state.planets[0].banked = true;
+    state.planets[1].scanned = true; state.cargo.push(state.planets[1]);
     state.bankedCount = 1;
-    state.credits = 260;
+    state.credits = 340;
     state.relics.heat_shield = true;
     state.relics.cryo_scrubber = true;
-    state.flare.countdown = 222; // FLARE CYCLE 03:42
+    state.codex.worldsCharted = 5;
+    state.codex.coresDrilled = 4;
+    state.flare.countdown = 222;
 
-    state.ship.x = p2.x - 165;
-    state.ship.y = p2.y + 84;
+    state.ship.x = p2.x - 178;
+    state.ship.y = p2.y + 88;
     state.ship.vx = 138;
     state.ship.vy = -52;
     state.ship.angle = Math.atan2(p2.y - state.ship.y, p2.x - state.ship.x);
@@ -239,49 +234,37 @@ function applyShotPreset(state, shot) {
     seedDeterministicSparks(state, state.ship.x - 18, state.ship.y + 10, 14, PALETTE.amber);
     seedDeterministicSparks(state, p2.x - 52, p2.y + 22, 16, PALETTE.cyan);
 
-    // Place a blinking derelict, streaking comet, and extra 3D asteroids right inside the cover composition
-    state.derelicts[0].x = p2.x + 255;
-    state.derelicts[0].y = p2.y + 148;
+    // Position Jump Gate cleanly on the right side of the cover frame!
+    state.jumpGate.x = p2.x + 365;
+    state.jumpGate.y = p2.y + 10;
+    state.derelicts[0].x = p2.x + 215;
+    state.derelicts[0].y = p2.y + 178;
     state.comets[0].x = p2.x - 310;
     state.comets[0].y = p2.y - 195;
-    state.comets[0].vx = 68;
-    state.comets[0].vy = 24;
+    state.comets[0].vx = 68; state.comets[0].vy = 24;
 
-    const ringAsteroids = [
-      [p2.x - 360, p2.y + 135],
-      [p2.x - 285, p2.y - 95],
-      [p2.x + 315, p2.y - 115],
-      [p2.x + 210, p2.y + 215],
-      [p2.x - 115, p2.y - 235],
-      [p2.x + 390, p2.y + 52],
-    ];
-    ringAsteroids.forEach((pos, idx) => {
-      if (state.asteroids[idx]) {
-        state.asteroids[idx].x = pos[0];
-        state.asteroids[idx].y = pos[1];
-      }
-    });
+    const belt = [[p2.x - 365, p2.y + 135], [p2.x - 285, p2.y - 95], [p2.x + 175, p2.y - 185], [p2.x - 115, p2.y - 235], [p2.x - 420, p2.y - 18]];
+    belt.forEach((pos, idx) => { if (state.asteroids[idx]) { state.asteroids[idx].x = pos[0]; state.asteroids[idx].y = pos[1]; } });
 
-    // Plot next-hop route toward Glacies-VIII showing crisp -24 FUEL · 18s cost badge in open upper-right sky
     state.routeOverrideTarget = { x: p2.x + 980, y: p2.y - 540, name: 'Glacies-VIII' };
     state.routeOverrideUrgent = false;
 
-    state.camera.x = p2.x - 25;
-    state.camera.y = p2.y + 14;
-    addLog(state, 'Halcyon-III: Bioluminescent pelagic reefs & oxygen plumes', 'discovery');
-    addLog(state, 'RELIC [CRYO-CONDENSER]: Oxygen consumption reduced by 25%', 'relic');
-    addLog(state, 'Scanning Vespera-VI: Twin dust rings locked (78%) · [L] Land', 'info');
-    // Show clickable dual-scale landing button in bottom-right of cover shot
+    state.camera.x = p2.x + 35;
+    state.camera.y = p2.y + 12;
+    addLog(state, 'Halcyon-III: Bioluminescent pelagic reefs & oxygen plumes', 'discovery', 'biosphere');
+    addLog(state, 'RELIC [CRYO-CONDENSER]: Oxygen consumption reduced by 25%', 'relic', 'relic');
+    addLog(state, 'Vespera-VI locked (78%) · Jump Gate to Sector II online', 'info', 'crystal');
     domRefs.btnLand.textContent = '[L] LAND ON VESPERA-VI';
     domRefs.btnLand.classList.add('visible');
   } else if (shot === 'surface') {
-    // 2-surface-rover.jpg: Dual-scale Surface Rover firing bright cyan beam into Halcyon-III bioluminescent crystals
-    // with looming ringed gas giant + moon on horizon + active RELIC UNLOCKED: CRYO-CONDENSER card
+    // 2-surface-rover.jpg: Painterly 2.5D Halcyon-III with reflective valley lake, stone arch, 4-leg Lander,
+    // NR-04 Rover Core-Drilling multi-faceted 3D crystal spire + Core Stratigraphy + RELIC UNLOCKED card
     const p1 = state.planets[1];
-    state.planets[0].scanned = true;
-    state.planets[0].banked = true;
+    state.planets[0].scanned = true; state.planets[0].banked = true;
     state.bankedCount = 1;
-    state.credits = 245;
+    state.credits = 285;
+    state.codex.worldsCharted = 5;
+    state.codex.coresDrilled = 5;
     state.ship.fuel = 74;
     state.ship.oxygen = 82;
     state.flare.countdown = 196;
@@ -290,113 +273,115 @@ function applyShotPreset(state, shot) {
     state.surface = createSurfaceMission(p1, state.seed);
     const rover = state.surface.rover;
     const relicSite = state.surface.sites[1];
-    rover.x = relicSite.x - 142;
+    rover.x = relicSite.x - 148;
     rover.y = sampleTerrainHeight(state.surface, rover.x) - 18;
     const slope = (sampleTerrainHeight(state.surface, rover.x + 12) - sampleTerrainHeight(state.surface, rover.x - 12)) / 24;
     rover.pitch = Math.atan(slope);
     rover.facing = 1;
     rover.scanningSiteId = relicSite.id;
-    relicSite.progress = 0.88;
+    relicSite.progress = 0.86;
 
-    // Seed glowing crystal sparks & rover dust
     const rng = state.rng;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       state.surface.particles.push({
-        x: relicSite.x + (rng() - 0.5) * 44,
-        y: relicSite.y - 28 + (rng() - 0.5) * 38,
-        vx: 0,
-        vy: 0,
-        color: i % 2 === 0 ? PALETTE.cyan : '#96FFE8',
-        size: 2.2 + rng() * 2.6,
-        life: 0.7,
-        maxLife: 0.8,
+        x: relicSite.x + (rng() - 0.5) * 48, y: relicSite.y - 34 + (rng() - 0.5) * 44,
+        vx: 0, vy: 0, color: i % 3 === 0 ? PALETTE.gold : PALETTE.cyan,
+        size: 2.2 + rng() * 2.6, life: 0.72, maxLife: 0.8,
       });
     }
-
     applyRelicBonus(state, p1);
-    addLog(state, 'Halcyon-III Surface: Bioluminescent crystal core extracted!', 'discovery');
-    addLog(state, 'Landed NR-04 Rover on Halcyon-III (Temperate Belt).', 'info');
-  } else if (shot === 'starchart') {
-    // 3-starchart-outpost.jpg: Tactical Star-Chart & Outpost Upgrade view with Point of No Return & plotted Outer Abyss routes
-    state.planets[0].scanned = true;
-    state.planets[0].banked = true;
-    state.planets[1].scanned = true;
-    state.planets[1].banked = true;
+    addLog(state, 'Halcyon-III Core-Drill: Cryo-silicate crystal spire extracted!', 'discovery', 'crystal');
+    addLog(state, 'Landed NR-04 Rover on Halcyon-III (Sector I · Temperate Belt).', 'info', 'biosphere');
+  } else if (shot === 'atlas') {
+    // 3-grand-atlas.jpg: 4-Sector Grand Atlas (18 worlds), 3 branching route classes, Codex & Shipyard Refit
+    state.planets[0].scanned = true; state.planets[1].scanned = true;
     state.bankedCount = 2;
-    state.credits = 360;
+    state.credits = 420;
     state.relics.heat_shield = true;
     state.relics.cryo_scrubber = true;
-    state.buoys.push({ x: state.outpost.x + 480, y: state.outpost.y - 420, pulse: 0, label: 'RELAY-1' });
-    state.ship.x = state.outpost.x + 28;
-    state.ship.y = state.outpost.y + 34;
+    state.codex.worldsCharted = 7;
+    state.codex.coresDrilled = 5;
     state.ship.docked = true;
     state.ship.fuel = 100;
     state.ship.oxygen = 100;
     state.flare.countdown = 214;
     state.starChartOpen = true;
-    state.camera.x = 0;
-    state.camera.y = 0;
-    addLog(state, 'Solace Station: Banked exo-samples (+360 cr, 2/6).', 'bank');
-    addLog(state, 'Deployed RELAY-1: Outer Abyss refueling tether active.', 'relic');
+    addLog(state, 'Solace Shipyard: Banked Sector I samples (+420 cr).', 'bank', 'station');
+    addLog(state, 'Grand Atlas: 3 Warp Lanes plotted to Singing Shoals & Caldera.', 'relic', 'relic');
     syncDockUI(state);
-  } else if (shot === 'abyss') {
-    // 4-abyss-flare.jpg: Erebus Rift singularity with approaching Solar CME Radiation Wavefront,
-    // critical Fuel (21/100), 5/6 relics collected, urgent return route alert to RELAY-1
+  } else if (shot === 'corona') {
+    // 4-corona-shadow.jpg: COMPLETELY DIFFERENT wide-angle Solar Corona Umbra Shadow-Hopping & Evacuation!
+    // Volcanic Cinder-I in upper-left-center casting dark UMBRA SHELTER cone while blazing CME wavefront sweeps across;
+    // ship diving INSIDE umbra shadow for cover, Erebus Singularity glowing far right, urgent EVAC to RELAY-1 & Jump Gate!
     for (let i = 0; i < 5; i++) {
       state.planets[i].scanned = true;
       state.planets[i].banked = true;
       state.relics[state.planets[i].relic.id] = true;
     }
     state.bankedCount = 5;
-    state.credits = 980;
+    state.credits = 1120;
+    state.codex.worldsCharted = 14;
+    state.codex.coresDrilled = 9;
     state.upgrades.thrusters = 3;
     state.upgrades.scanner = 3;
-    const p5 = state.planets[5];
-    const relayPos = { x: p5.x - 420, y: p5.y + 215, pulse: 0, label: 'RELAY-1', name: 'RELAY-1' };
-    state.buoys.push(relayPos);
 
-    state.ship.x = p5.x - 154;
-    state.ship.y = p5.y + 56;
-    state.ship.vx = 120;
-    state.ship.vy = -44;
-    state.ship.angle = Math.atan2(p5.y - state.ship.y, p5.x - state.ship.x);
+    // Place volcanic world Cinder-I at a dramatic diagonal angle from star so its Umbra cone sweeps diagonally across frame
+    const p0 = state.planets[0];
+    p0.x = 760; p0.y = 420;
+    p0.sprite = bakePlanetSprite(p0, state.seed + 7);
+    const d0 = Math.hypot(p0.x, p0.y);
+    const ux = p0.x / d0;
+    const uy = p0.y / d0;
+
+    // Put KSV-04 Nocturne diving right into Cinder-I's protective Umbra Shadow Cone (no scan cone — pure shadow-hopping action!)
+    state.ship.x = p0.x + ux * 135;
+    state.ship.y = p0.y + uy * 135;
+    state.ship.vx = ux * 165;
+    state.ship.vy = uy * 165;
+    state.ship.angle = Math.atan2(uy, ux) + 0.14;
     state.ship.thrusting = true;
     state.ship.rcsSide = -1;
     state.ship.docked = false;
-    state.ship.fuel = 21;
-    state.ship.oxygen = 32;
-    state.ship.heat = 58;
-    state.ship.scanningPlanetId = p5.id;
-    p5.scanProgress = 0.86;
-    seedCurvedTrail(state.ship, 40, 0.022);
-    seedDeterministicSparks(state, p5.x - 48, p5.y + 18, 18, PALETTE.coral);
+    state.ship.inUmbra = true;
+    state.ship.fuel = 19;
+    state.ship.oxygen = 34;
+    state.ship.heat = 78;
+    state.ship.scanningPlanetId = null;
+    seedCurvedTrail(state.ship, 44, -0.022);
+    seedDeterministicSparks(state, state.ship.x - 16, state.ship.y - 10, 18, PALETTE.amber);
 
-    // Position the crimson-amber Solar CME Radiation Wavefront right behind the ship closing in on Erebus Rift!
-    const riftDist = Math.hypot(p5.x, p5.y);
+    // Place blazing CME wavefront just behind Cinder-I sweeping diagonally across open space!
     state.flare.active = true;
-    state.flare.waveRadius = riftDist - 245;
-    state.flare.surgeRemaining = 11;
+    state.flare.waveRadius = d0 + 68;
+    state.flare.surgeRemaining = 9;
 
-    state.routeOverrideTarget = relayPos;
+    // Place RELAY-1 & Jump Gate ahead on the right as the evacuation destination, plus Erebus Singularity upper-right!
+    const relayHub = { x: p0.x + 485, y: p0.y + 150, pulse: 0, label: 'RELAY-1', name: 'RELAY-1' };
+    state.buoys.push(relayHub);
+    state.jumpGate.x = p0.x + 560;
+    state.jumpGate.y = p0.y - 65;
+    state.planets[5].x = p0.x + 440;
+    state.planets[5].y = p0.y - 255;
+    if (state.derelicts[1]) { state.derelicts[1].x = p0.x + 250; state.derelicts[1].y = p0.y + 245; }
+
+    state.routeOverrideTarget = relayHub;
     state.routeOverrideUrgent = true;
+    state.camera.x = p0.x + 215;
+    state.camera.y = p0.y + 52;
 
-    state.camera.x = p5.x - 68;
-    state.camera.y = p5.y + 22;
-    addLog(state, 'ALERT: Solar CME radiation wave sweeping Outer Abyss!', 'warning');
-    addLog(state, 'RELIC [PRECURSOR OPTICS]: Scanner range +45% & speed +30%', 'relic');
-    addLog(state, 'CRITICAL FUEL (21/100) — Burn back to RELAY-1 after scan!', 'warning');
+    addLog(state, 'UMBRA SHELTER: Cinder-I shadow blocking CME plasma wave!', 'discovery', 'biosphere');
+    addLog(state, 'CRITICAL FUEL (19/100) · HEAT 78% — Evacuate to RELAY-1!', 'warning', 'warning');
+    addLog(state, 'RELIC [SLIPSTREAM CORE]: Emergency boost ready for Jump Gate.', 'relic', 'relic');
   }
 }
 
 function stepSimulation(state, dt) {
   state.time += dt;
   updateWorldObjects(state, dt);
-
   if (state.mode === 'playing') {
     state.elapsed += dt;
     updateSolarFlareClock(state, dt);
     if (state.mode !== 'playing') return;
-
     if (state.viewMode === 'surface') {
       updateSurfaceRover(state, inputKeys, dt);
     } else if (!state.starChartOpen) {
@@ -426,7 +411,6 @@ function animationLoop(timestamp) {
   if (lastFrameStamp === null) lastFrameStamp = timestamp;
   const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastFrameStamp) / 1000));
   lastFrameStamp = timestamp;
-
   stepSimulation(gameState, dt);
   renderFrame(gameCtx, gameCanvas, gameState);
   requestAnimationFrame(animationLoop);
@@ -435,28 +419,20 @@ function animationLoop(timestamp) {
 function bindEvents() {
   window.addEventListener('keydown', (e) => {
     inputKeys[e.code] = true;
-    if (e.code === 'Tab') {
-      e.preventDefault();
-      toggleStarChart(gameState);
-      return;
-    }
-    if (e.code === 'Space' && gameState.mode === 'title') {
-      e.preventDefault();
-      startExpedition();
-      return;
-    }
-    if (e.code === 'KeyR' && gameState.mode !== 'title') {
-      startExpedition();
-      return;
-    }
-    if (e.code === 'KeyB' && gameState.mode === 'playing') {
-      deployRelayBuoy(gameState);
+    if (e.code === 'Tab') { e.preventDefault(); toggleStarChart(gameState); return; }
+    if (e.code === 'Space' && gameState.mode === 'title') { e.preventDefault(); startExpedition(); return; }
+    if (e.code === 'KeyR' && gameState.mode !== 'title') { startExpedition(); return; }
+    if (e.code === 'KeyB' && gameState.mode === 'playing') { deployRelayBuoy(gameState); return; }
+    if (e.code === 'KeyJ' && gameState.mode === 'playing' && gameState.viewMode === 'space') {
+      if (isNearJumpGate(gameState) || gameState.starChartOpen) {
+        gameState.starChartOpen = false;
+        jumpToSector(gameState, gameState.jumpGate ? gameState.jumpGate.destId : (gameState.sectorId + 1));
+      }
       return;
     }
     if (e.code === 'KeyL' && gameState.mode === 'playing') {
-      if (gameState.viewMode === 'surface') {
-        launchToOrbit(gameState);
-      } else {
+      if (gameState.viewMode === 'surface') launchToOrbit(gameState);
+      else {
         const landable = findLandablePlanet(gameState);
         if (landable) enterSurfaceLanding(gameState, landable);
       }
@@ -464,19 +440,18 @@ function bindEvents() {
     }
     if (e.code === 'KeyM') {
       gameAudio.muted = !gameAudio.muted;
-      addLog(gameState, gameAudio.muted ? 'Audio muted.' : 'Audio enabled.', 'info');
+      addLog(gameState, gameAudio.muted ? 'Audio muted.' : 'Audio enabled.', 'info', 'station');
       return;
     }
     if (gameState.mode === 'playing' && gameState.ship.docked) {
       if (e.code === 'Digit1') purchaseUpgrade('thrusters');
       if (e.code === 'Digit2') purchaseUpgrade('tanks');
       if (e.code === 'Digit3') purchaseUpgrade('scanner');
+      if (e.code === 'Digit4') purchaseUpgrade('drill');
     }
   });
 
-  window.addEventListener('keyup', (e) => {
-    inputKeys[e.code] = false;
-  });
+  window.addEventListener('keyup', (e) => { inputKeys[e.code] = false; });
 
   gameCanvas.addEventListener('pointerdown', (e) => {
     const rect = gameCanvas.getBoundingClientRect();
@@ -484,24 +459,19 @@ function bindEvents() {
     pointerState.x = ((e.clientX - rect.left) / rect.width) * gameCanvas.width;
     pointerState.y = ((e.clientY - rect.top) / rect.height) * gameCanvas.height;
   });
-
   gameCanvas.addEventListener('pointermove', (e) => {
     if (!pointerState.down) return;
     const rect = gameCanvas.getBoundingClientRect();
     pointerState.x = ((e.clientX - rect.left) / rect.width) * gameCanvas.width;
     pointerState.y = ((e.clientY - rect.top) / rect.height) * gameCanvas.height;
   });
-
-  window.addEventListener('pointerup', () => {
-    pointerState.down = false;
-  });
+  window.addEventListener('pointerup', () => { pointerState.down = false; });
 
   domRefs.btnLaunch.addEventListener('click', startExpedition);
   domRefs.btnRestart.addEventListener('click', startExpedition);
   domRefs.btnLand.addEventListener('click', () => {
-    if (gameState.viewMode === 'surface') {
-      launchToOrbit(gameState);
-    } else {
+    if (gameState.viewMode === 'surface') launchToOrbit(gameState);
+    else {
       const landable = findLandablePlanet(gameState);
       if (landable) enterSurfaceLanding(gameState, landable);
     }

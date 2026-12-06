@@ -1,4 +1,4 @@
-// Kepler Nocturne V3 — Plotted trajectory, Point of No Return, Solar CME clock, and Tactical Star-Chart
+// Kepler Nocturne V4 — Plotted routes, Umbra Shadow-Hopping, Solar CME clock, and 4-Sector Grand Atlas
 
 function computeFuelReturnRange(state) {
   const ship = state.ship;
@@ -8,16 +8,34 @@ function computeFuelReturnRange(state) {
 }
 
 function findNearestSafeHub(state) {
-  let best = { x: state.outpost.x, y: state.outpost.y, name: state.outpost.name, isOutpost: true };
+  let best = { x: state.outpost.x, y: state.outpost.y, name: state.outpost.name };
   let bestDist = Math.hypot(state.ship.x - best.x, state.ship.y - best.y);
   for (const b of state.buoys) {
     const d = Math.hypot(state.ship.x - b.x, state.ship.y - b.y);
     if (d < bestDist) {
       bestDist = d;
-      best = { x: b.x, y: b.y, name: b.label, isOutpost: false };
+      best = { x: b.x, y: b.y, name: b.label };
     }
   }
   return { hub: best, dist: bestDist };
+}
+
+function isShipInUmbraShadow(state) {
+  const ship = state.ship;
+  for (const p of state.planets) {
+    if (p.kind === 'singularity') continue;
+    const distP = Math.hypot(p.x, p.y) || 1;
+    const ux = p.x / distP;
+    const uy = p.y / distP;
+    const relX = ship.x - p.x;
+    const relY = ship.y - p.y;
+    const proj = relX * ux + relY * uy;
+    const perp = Math.abs(relX * -uy + relY * ux);
+    if (proj > p.radius * 0.35 && proj < 390 && perp < p.radius * 1.1) {
+      return p;
+    }
+  }
+  return null;
 }
 
 function computeRoutePlan(state) {
@@ -26,14 +44,9 @@ function computeRoutePlan(state) {
   const cruiseSpeed = (240 + (state.upgrades.thrusters - 1) * 44) * (state.relics.slipstream ? 1.2 : 1);
   const nearestHub = findNearestSafeHub(state);
   const nearestWorld = findNearestUnscannedWorld(state);
+  const mustReturn = ship.fuel < 32 || ship.oxygen < 32 || (!nearestWorld && state.cargo.length > 0);
 
-  // Urgent return if fuel/O2 is low or all worlds are scanned and cargo remains
-  const mustReturn =
-    ship.fuel < 32 ||
-    ship.oxygen < 32 ||
-    (!nearestWorld && state.cargo.length > 0);
-
-  let target = null;
+  let target = nearestWorld || nearestHub.hub;
   let urgent = false;
   if (state.routeOverrideTarget) {
     target = state.routeOverrideTarget;
@@ -41,56 +54,44 @@ function computeRoutePlan(state) {
   } else if (mustReturn) {
     target = nearestHub.hub;
     urgent = true;
-  } else if (nearestWorld) {
-    target = nearestWorld;
-    urgent = false;
-  } else {
-    target = nearestHub.hub;
-    urgent = false;
   }
 
-  const dx = target.x - ship.x;
-  const dy = target.y - ship.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
   const etaSeconds = Math.max(4, Math.round(dist / (cruiseSpeed * 0.34)));
   const fuelCost = Math.max(6, Math.round(etaSeconds * fuelBurn * 0.21));
   const label = urgent
-    ? `RETURN ${target.name.toUpperCase()}: -${fuelCost} FUEL · ${etaSeconds}s`
+    ? `EVAC → ${target.name.toUpperCase()}: -${fuelCost} FUEL · ${etaSeconds}s`
     : `ROUTE ${target.name.toUpperCase()}: -${fuelCost} FUEL · ${etaSeconds}s`;
-
   return { target, dist, fuelCost, etaSeconds, urgent, label };
 }
 
 function formatFlareClock(seconds) {
-  const clamped = Math.max(0, Math.ceil(seconds));
-  const mins = Math.floor(clamped / 60).toString().padStart(2, '0');
-  const secs = (clamped % 60).toString().padStart(2, '0');
-  return `${mins}:${secs}`;
+  const c = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(c / 60).toString().padStart(2, '0')}:${(c % 60).toString().padStart(2, '0')}`;
 }
 
 function updateSolarFlareClock(state, dt) {
   const flare = state.flare;
   const cfg = WORLD_CONFIG;
-
   if (flare.active) {
     flare.waveRadius += 195 * dt;
     flare.surgeRemaining = Math.max(0, flare.surgeRemaining - dt);
+    const shelter = isShipInUmbraShadow(state);
+    state.ship.inUmbra = Boolean(shelter);
 
-    // Check if ship is exposed to the sweeping CME radiation front
     if (state.viewMode === 'space' && !state.ship.docked && !state.ship.nearBuoy) {
-      const shipDist = Math.hypot(state.ship.x, state.ship.y);
-      const inWave = Math.abs(shipDist - flare.waveRadius) < 115;
-      const inPlanetShadow = state.planets.some(
-        (p) => Math.hypot(state.ship.x - p.x, state.ship.y - p.y) < p.radius + 95
-      );
-      if (inWave && !inPlanetShadow) {
-        const heatGain = state.relics.heat_shield ? 10 : 18;
-        state.ship.heat = Math.min(100, state.ship.heat + heatGain * dt);
-        state.ship.oxygen = Math.max(0, state.ship.oxygen - 2.2 * dt);
-        state.camera.shake = Math.max(state.camera.shake, 4.5);
-        if (state.ship.heat >= 100) {
-          triggerEnd(state, false, 'Hull overwhelmed by Solar CME radiation wavefront.');
-          return;
+      if (shelter) {
+        state.ship.heat = Math.max(0, state.ship.heat - 24 * dt);
+      } else {
+        const shipDist = Math.hypot(state.ship.x, state.ship.y);
+        if (Math.abs(shipDist - flare.waveRadius) < 120) {
+          state.ship.heat = Math.min(100, state.ship.heat + (state.relics.heat_shield ? 10 : 18) * dt);
+          state.ship.oxygen = Math.max(0, state.ship.oxygen - 2.2 * dt);
+          state.camera.shake = Math.max(state.camera.shake, 4.5);
+          if (state.ship.heat >= 100) {
+            triggerEnd(state, false, 'Hull overwhelmed by Solar CME radiation wavefront.');
+            return;
+          }
         }
       }
     }
@@ -99,9 +100,11 @@ function updateSolarFlareClock(state, dt) {
       flare.active = false;
       flare.countdown = cfg.flareCycleSeconds;
       flare.waveRadius = cfg.starRadius;
+      state.ship.inUmbra = false;
       addLog(state, 'Solar CME wavefront dissipated — sector radiation nominal.', 'info');
     }
   } else {
+    state.ship.inUmbra = false;
     flare.countdown = Math.max(0, flare.countdown - dt);
     if (flare.countdown <= 0) {
       flare.active = true;
@@ -109,16 +112,72 @@ function updateSolarFlareClock(state, dt) {
       flare.surgeRemaining = cfg.flareSurgeDuration;
       state.camera.shake = 7;
       state.audio.playBump();
-      addLog(state, 'ALERT: Solar CME radiation wave erupting from Kepler Prime!', 'warning');
+      addLog(state, 'ALERT: Solar CME wave erupting — duck into planet Umbra shadows!', 'warning');
     }
   }
+}
+
+// Geometrically accurate protective Umbra Shadow Cones behind planets away from Kepler Prime
+function renderUmbraShadows(ctx, state) {
+  if (!state.flare.active && state.flare.countdown > 30) return;
+
+  ctx.save();
+  for (const p of state.planets) {
+    if (p.kind === 'singularity') continue;
+    const dist = Math.hypot(p.x, p.y) || 1;
+    const ux = p.x / dist;
+    const uy = p.y / dist;
+    const px = -uy;
+    const py = ux;
+    const len = 430;
+    const r0 = p.radius * 0.96;
+    const r1 = p.radius * 1.18;
+
+    const grad = ctx.createLinearGradient(p.x, p.y, p.x + ux * len, p.y + uy * len);
+    grad.addColorStop(0, 'rgba(3, 6, 16, 0.94)');
+    grad.addColorStop(0.62, 'rgba(6, 18, 36, 0.78)');
+    grad.addColorStop(1, 'rgba(6, 18, 36, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(p.x + px * r0, p.y + py * r0);
+    ctx.lineTo(p.x + ux * len + px * r1, p.y + uy * len + py * r1);
+    ctx.lineTo(p.x + ux * len - px * r1, p.y + uy * len - py * r1);
+    ctx.lineTo(p.x - px * r0, p.y - py * r0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp teal-cyan umbra shelter guide edges
+    ctx.strokeStyle = 'rgba(28, 212, 184, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(p.x + px * r0, p.y + py * r0);
+    ctx.lineTo(p.x + ux * (len * 0.86) + px * r1, p.y + uy * (len * 0.86) + py * r1);
+    ctx.moveTo(p.x - px * r0, p.y - py * r0);
+    ctx.lineTo(p.x + ux * (len * 0.86) - px * r1, p.y + uy * (len * 0.86) - py * r1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // In-world tactical shelter callout positioned cleanly inside the cone (skip if behind bottom HUD)
+    const lx = p.x + ux * 235;
+    const ly = p.y + uy * 235;
+    const screenY = 360 + (ly - state.camera.y);
+    if (Math.hypot(lx - state.camera.x, ly - state.camera.y) < 700 && screenY < 540 && screenY > 110) {
+      drawChamferedPanel(ctx, lx - 96, ly - 14, 192, 26, 6, 'rgba(5, 22, 32, 0.94)', PALETTE.teal, 1.8);
+      ctx.fillStyle = '#99FFF0';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('UMBRA SHELTER — SAFE', lx, ly + 3);
+    }
+  }
+  ctx.restore();
 }
 
 function renderRouteOverlay(ctx, state) {
   const cfg = WORLD_CONFIG;
   const safeRange = computeFuelReturnRange(state);
 
-  // High-contrast Point of No Return ring centered on Solace Station
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 182, 72, 0.72)';
   ctx.lineWidth = 2.4;
@@ -128,86 +187,59 @@ function renderRouteOverlay(ctx, state) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Diegetic Point of No Return label positioned on the ring perimeter
-  const pnrX = state.outpost.x + Math.cos(-0.62) * safeRange;
-  const pnrY = state.outpost.y + Math.sin(-0.62) * safeRange;
-  ctx.fillStyle = 'rgba(10, 18, 34, 0.9)';
-  ctx.strokeStyle = PALETTE.amber;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.roundRect(pnrX - 82, pnrY - 12, 164, 22, 6);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.amber;
-  ctx.font = '700 11px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('POINT OF NO RETURN', pnrX, pnrY + 3);
-
-  // Risk zone labels on concentric boundaries
   for (let i = 0; i < cfg.zones.length; i++) {
     const z = cfg.zones[i];
     const ang = -0.25 + i * 0.42;
-    const zx = Math.cos(ang) * z.radius;
-    const zy = Math.sin(ang) * z.radius;
     ctx.fillStyle = z.labelColor;
     ctx.font = '700 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(z.name, zx, zy - 8);
+    ctx.fillText(z.name, Math.cos(ang) * z.radius, Math.sin(ang) * z.radius - 8);
   }
 
-  // Advancing Solar CME Radiation Wavefront
+  // Blazing Solar CME Radiation Wavefront
   if (state.flare.active) {
     const wr = state.flare.waveRadius;
-    const grad = ctx.createRadialGradient(0, 0, Math.max(10, wr - 95), 0, 0, wr + 28);
+    const grad = ctx.createRadialGradient(0, 0, Math.max(10, wr - 135), 0, 0, wr + 34);
     grad.addColorStop(0, 'rgba(255, 87, 107, 0)');
-    grad.addColorStop(0.55, 'rgba(255, 110, 72, 0.24)');
-    grad.addColorStop(0.88, 'rgba(255, 87, 107, 0.62)');
+    grad.addColorStop(0.45, 'rgba(255, 118, 56, 0.32)');
+    grad.addColorStop(0.84, 'rgba(255, 87, 107, 0.72)');
+    grad.addColorStop(0.94, 'rgba(255, 238, 195, 0.88)');
     grad.addColorStop(1, 'rgba(255, 226, 153, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, wr + 28, 0, Math.PI * 2);
-    ctx.arc(0, 0, Math.max(10, wr - 95), 0, Math.PI * 2, true);
+    ctx.arc(0, 0, wr + 34, 0, Math.PI * 2);
+    ctx.arc(0, 0, Math.max(10, wr - 135), 0, Math.PI * 2, true);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 140, 96, 0.92)';
+    ctx.strokeStyle = '#FFF0CC';
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(0, 0, wr, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Label wavefront cleanly along the bottom-right side of the advancing crimson arc
     const shipAng = Math.atan2(state.ship.y, state.ship.x);
-    const fx = Math.cos(shipAng + 0.14) * wr;
-    const fy = Math.sin(shipAng + 0.14) * wr;
-    ctx.fillStyle = 'rgba(34, 8, 16, 0.94)';
-    ctx.strokeStyle = PALETTE.coral;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(fx - 104, fy - 13, 208, 24, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#FFD4DB';
+    const fx = Math.cos(shipAng - 0.25) * wr + 42;
+    const fy = Math.sin(shipAng - 0.25) * wr;
+    drawChamferedPanel(ctx, fx - 108, fy - 14, 216, 26, 6, 'rgba(42, 8, 16, 0.96)', PALETTE.coral, 1.8);
+    ctx.fillStyle = '#FFE0E5';
     ctx.font = '700 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('SOLAR CME RADIATION FRONT', fx, fy + 3);
   }
 
-  // Luminous plotted trajectory line (drawn under ship/planets; badge drawn on top via renderRouteBadge)
+  // Luminous plotted trajectory
   const plan = computeRoutePlan(state);
   if (plan && plan.dist > 110) {
     const ship = state.ship;
-    const tx = plan.target.x;
-    const ty = plan.target.y;
-    const midX = (ship.x + tx) * 0.5 + ship.vx * 0.18;
-    const midY = (ship.y + ty) * 0.5 + ship.vy * 0.18;
-
-    ctx.strokeStyle = plan.urgent ? 'rgba(255, 87, 107, 0.88)' : 'rgba(76, 232, 255, 0.82)';
+    const midX = (ship.x + plan.target.x) * 0.5 + ship.vx * 0.16;
+    const midY = (ship.y + plan.target.y) * 0.5 + ship.vy * 0.16;
+    ctx.strokeStyle = plan.urgent ? 'rgba(255, 182, 72, 0.92)' : 'rgba(91, 231, 255, 0.84)';
     ctx.lineWidth = 2.6;
     ctx.setLineDash([10, 7]);
     ctx.lineDashOffset = -(state.time * 42);
     ctx.beginPath();
     ctx.moveTo(ship.x, ship.y);
-    ctx.quadraticCurveTo(midX, midY, tx, ty);
+    ctx.quadraticCurveTo(midX, midY, plan.target.x, plan.target.y);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -217,246 +249,189 @@ function renderRouteOverlay(ctx, state) {
 function renderRouteBadge(ctx, state) {
   const plan = computeRoutePlan(state);
   if (!plan || plan.dist <= 110) return;
-
   const ship = state.ship;
-  const tx = plan.target.x;
-  const ty = plan.target.y;
-  const routeColor = plan.urgent ? PALETTE.coral : PALETTE.cyan;
-  const dirX = (tx - ship.x) / plan.dist;
-  const dirY = (ty - ship.y) / plan.dist;
-  // Place badge past any nearby scanned planet or halfway toward urgent hub
-  const badgeDist = plan.urgent ? Math.min(plan.dist * 0.48, 175) : Math.min(plan.dist * 0.72, 395);
+  const dirX = (plan.target.x - ship.x) / plan.dist;
+  const dirY = (plan.target.y - ship.y) / plan.dist;
+  const badgeDist = plan.urgent ? Math.min(plan.dist * 0.54, 220) : Math.min(plan.dist * 0.7, 385);
   const bx = ship.x + dirX * badgeDist;
-  const by = ship.y + dirY * badgeDist - 22;
+  const by = ship.y + dirY * badgeDist - 24;
 
   ctx.save();
   ctx.font = '700 12px "Segoe UI", sans-serif';
-  const textW = ctx.measureText(plan.label).width;
-  const boxW = Math.max(198, textW + 24);
-  ctx.fillStyle = plan.urgent ? 'rgba(42, 10, 18, 0.96)' : 'rgba(8, 18, 36, 0.96)';
-  ctx.strokeStyle = routeColor;
-  ctx.lineWidth = 1.9;
-  ctx.beginPath();
-  ctx.roundRect(bx - boxW / 2, by - 14, boxW, 26, 7);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = plan.urgent ? '#FFE4E9' : PALETTE.cyan;
+  const boxW = Math.max(205, ctx.measureText(plan.label).width + 26);
+  const stroke = plan.urgent ? PALETTE.amber : PALETTE.cyan;
+  drawChamferedPanel(ctx, bx - boxW / 2, by - 14, boxW, 26, 6, plan.urgent ? 'rgba(42, 12, 16, 0.96)' : 'rgba(7, 16, 32, 0.96)', stroke, 1.8);
+  ctx.fillStyle = plan.urgent ? PALETTE.gold : PALETTE.cyan;
   ctx.textAlign = 'center';
   ctx.fillText(plan.label, bx, by + 3);
   ctx.restore();
 }
 
-// Full-system Tactical Star-Chart overlay toggled by [TAB]
+// 4-Sector Interstellar Grand Atlas toggled by [TAB] (3-grand-atlas.jpg)
 function renderStarChart(ctx, canvas, state) {
   const w = canvas.width;
   const h = canvas.height;
-  const cx = w * 0.46;
-  const cy = h * 0.5;
-  const mapRadius = Math.min(w, h) * 0.42;
-  const scale = mapRadius / WORLD_CONFIG.sectorRadius;
 
   ctx.save();
-  // Clean translucent dark-navy glass backing over dedicated nebula+star backdrop (zero ghost labels)
-  ctx.fillStyle = 'rgba(5, 10, 22, 0.56)';
+  ctx.fillStyle = 'rgba(4, 9, 20, 0.62)';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle tactical coordinate crosshair
-  ctx.strokeStyle = 'rgba(76, 232, 255, 0.12)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx - mapRadius - 40, cy);
-  ctx.lineTo(cx + mapRadius + 40, cy);
-  ctx.moveTo(cx, cy - mapRadius - 20);
-  ctx.lineTo(cx, cy + mapRadius + 20);
-  ctx.stroke();
-
-  // Concentric risk zones + bold labels
-  for (const z of WORLD_CONFIG.zones) {
-    const r = z.radius * scale;
-    ctx.strokeStyle = z.color;
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([8, 8]);
+  // Subtle astrolabe celestial coordinate arcs
+  ctx.strokeStyle = 'rgba(216, 168, 92, 0.14)';
+  ctx.lineWidth = 1.2;
+  for (const r of [160, 290, 420]) {
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(w * 0.43, h * 0.5, r, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = z.labelColor;
-    ctx.font = '700 11px "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(z.name, cx + r * 0.72 + 8, cy - r * 0.68);
   }
 
-  // High-contrast Point of No Return ring centered on Solace Station
-  const ox = cx + state.outpost.x * scale;
-  const oy = cy + state.outpost.y * scale;
-  const safeR = Math.min(mapRadius * 0.96, computeFuelReturnRange(state) * scale);
-  ctx.strokeStyle = 'rgba(255, 182, 72, 0.85)';
+  // High-contrast Point of No Return boundary around Sector I
+  const s0 = SECTORS[0];
+  const s0x = w * s0.atlasX;
+  const s0y = h * s0.atlasY;
+  ctx.strokeStyle = 'rgba(255, 182, 72, 0.88)';
   ctx.lineWidth = 2.6;
   ctx.setLineDash([10, 6]);
   ctx.beginPath();
-  ctx.arc(ox, oy, safeR, 0, Math.PI * 2);
+  ctx.arc(s0x + 85, s0y - 25, 228, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  ctx.fillStyle = 'rgba(12, 20, 38, 0.94)';
-  ctx.strokeStyle = PALETTE.amber;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.roundRect(ox + safeR * 0.62 - 74, oy - safeR * 0.72 - 11, 148, 22, 6);
-  ctx.fill();
-  ctx.stroke();
+  drawChamferedPanel(ctx, s0x + 178, s0y - 242, 162, 24, 6, 'rgba(10, 18, 34, 0.96)', PALETTE.amber, 1.6);
   ctx.fillStyle = PALETTE.amber;
   ctx.font = '700 11px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('POINT OF NO RETURN', ox + safeR * 0.62, oy - safeR * 0.72 + 4);
+  ctx.fillText('POINT OF NO RETURN', s0x + 259, s0y - 226);
 
-  // Plotted multi-hop strategic trajectory from Solace -> Relay-1 -> Outer Abyss worlds
-  const hubs = [state.outpost, ...state.buoys];
-  const outerTargets = state.planets.filter((p) => !p.scanned).slice(0, 3);
-  const hopChain = [state.ship, ...state.buoys.slice(0, 1), ...outerTargets];
-  ctx.strokeStyle = PALETTE.cyan;
-  ctx.lineWidth = 2.4;
-  ctx.setLineDash([8, 6]);
-  ctx.beginPath();
-  hopChain.forEach((pt, idx) => {
-    const px = cx + pt.x * scale;
-    const py = cy + pt.y * scale;
-    if (idx === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  });
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // 3+ Branching Interstellar Warp Lanes with Fuel, Time & Risk badges
+  for (const lane of INTERSTELLAR_ROUTES) {
+    const a = SECTORS[lane.from];
+    const b = SECTORS[lane.to];
+    const ax = w * a.atlasX;
+    const ay = h * a.atlasY;
+    const bx = w * b.atlasX;
+    const by = h * b.atlasY;
+    const mx = (ax + bx) * 0.5;
+    const my = (ay + by) * 0.5 + lane.curve;
 
-  // Inline fuel cost callout placed cleanly along the outer route leg (no overlap with Kepler Prime!)
-  if (hopChain.length >= 4) {
-    const a = hopChain[2];
-    const b = hopChain[3];
-    const dist = Math.hypot(b.x - a.x, b.y - a.y);
-    const estFuel = Math.max(12, Math.round(dist / 78));
-    const estTime = Math.max(10, Math.round(dist / 92));
-    const mx = cx + ((a.x + b.x) / 2) * scale - 10;
-    const my = cy + ((a.y + b.y) / 2) * scale - 18;
-    const badge = `OUTER ROUTE: -${estFuel} FUEL · ${estTime}s`;
-    ctx.fillStyle = 'rgba(6, 16, 34, 0.96)';
-    ctx.strokeStyle = PALETTE.cyan;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = lane.color;
+    ctx.lineWidth = 2.8;
+    ctx.setLineDash([9, 6]);
     ctx.beginPath();
-    ctx.roundRect(mx - 104, my - 12, 208, 22, 6);
-    ctx.fill();
+    ctx.moveTo(ax, ay);
+    ctx.quadraticCurveTo(mx, my, bx, by);
     ctx.stroke();
-    ctx.fillStyle = PALETTE.cyan;
-    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.setLineDash([]);
+
+    // Inline route choice badge
+    const lx = mx;
+    const ly = my + (lane.curve < 0 ? -12 : 12);
+    const txt = `${lane.name}: -${lane.fuel}F · ${lane.time}s (${lane.risk})`;
+    ctx.font = '700 10.5px "Segoe UI", sans-serif';
+    const bw = ctx.measureText(txt).width + 20;
+    drawChamferedPanel(ctx, lx - bw / 2, ly - 11, bw, 22, 5, 'rgba(7, 15, 30, 0.96)', lane.color, 1.5);
+    ctx.fillStyle = lane.color;
     ctx.textAlign = 'center';
-    ctx.fillText(badge, mx, my + 3);
+    ctx.fillText(txt, lx, ly + 4);
   }
 
-  // Central Star Kepler Prime with gravity well halo
-  const starGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
-  starGlow.addColorStop(0, '#FFFDF0');
-  starGlow.addColorStop(0.35, 'rgba(255, 196, 82, 0.85)');
-  starGlow.addColorStop(1, 'rgba(255, 110, 50, 0)');
-  ctx.fillStyle = starGlow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 46, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = '700 11px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('KEPLER PRIME', cx, cy - 22);
+  // 4 Sector Star Nodes with orbiting world markers
+  for (const sec of SECTORS) {
+    const sx = w * sec.atlasX;
+    const sy = h * sec.atlasY;
+    const isHere = sec.id === state.sectorId;
 
-  // Solace Station & Relay Buoys
-  for (const hObj of hubs) {
-    const hx = cx + hObj.x * scale;
-    const hy = cy + hObj.y * scale;
-    const isOutpost = hObj === state.outpost;
-    ctx.fillStyle = isOutpost ? PALETTE.amber : PALETTE.cyan;
-    ctx.strokeStyle = PALETTE.white;
-    ctx.lineWidth = 1.5;
+    // Sector aura glow
+    const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, isHere ? 76 : 56);
+    glow.addColorStop(0, sec.starColor);
+    glow.addColorStop(0.35, `${sec.starColor}55`);
+    glow.addColorStop(1, 'rgba(4, 7, 16, 0)');
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.moveTo(hx, hy - 8);
-    ctx.lineTo(hx + 8, hy);
-    ctx.lineTo(hx, hy + 8);
-    ctx.lineTo(hx - 8, hy);
-    ctx.closePath();
+    ctx.arc(sx, sy, isHere ? 76 : 56, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = isOutpost ? PALETTE.amber : PALETTE.cyan;
-    ctx.font = '700 11px "Segoe UI", sans-serif';
-    ctx.fillText((hObj.name || hObj.label).toUpperCase(), hx, isOutpost ? hy + 20 : hy - 14);
-  }
 
-  // Miniature 3D planet sprites on star chart
-  for (const p of state.planets) {
-    const px = cx + p.x * scale;
-    const py = cy + p.y * scale;
-    const pr = Math.max(10, p.radius * 0.22);
-    if (p.sprite) {
-      ctx.drawImage(p.sprite, px - pr, py - pr, pr * 2, pr * 2);
+    // Sector orbital ring & miniature worlds
+    ctx.strokeStyle = isHere ? PALETTE.cyan : 'rgba(216, 168, 92, 0.42)';
+    ctx.lineWidth = isHere ? 2 : 1.3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, isHere ? 64 : 46, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < sec.worldCount; i++) {
+      const a = (i / sec.worldCount) * Math.PI * 2 - 0.6;
+      const wr = isHere ? 64 : 46;
+      const wx = sx + Math.cos(a) * wr;
+      const wy = sy + Math.sin(a) * wr;
+      ctx.fillStyle = i < 2 && isHere ? PALETTE.teal : sec.starColor;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.strokeStyle = p.scanned ? PALETTE.teal : p.atmoColor;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(px, py, pr + 3, 0, Math.PI * 2);
-    ctx.stroke();
 
-    ctx.fillStyle = p.scanned ? '#93F5E4' : PALETTE.white;
-    ctx.font = '700 11px "Segoe UI", sans-serif';
+    // Star core
+    ctx.fillStyle = '#FFFDF5';
+    ctx.beginPath();
+    ctx.arc(sx, sy, isHere ? 14 : 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sector Title Plate
+    const plateY = sy + (isHere ? 82 : 64);
+    ctx.fillStyle = isHere ? PALETTE.cyan : PALETTE.white;
+    ctx.font = '700 13px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(p.scanned ? `${p.name} [OK]` : `${p.name} · ${p.value}cr`, px, py - pr - 8);
+    ctx.fillText(`SECTOR ${sec.roman}: ${sec.name.toUpperCase()}`, sx, plateY);
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '700 10.5px "Segoe UI", sans-serif';
+    ctx.fillText(`${sec.worldCount} WORLDS · ${sec.surfaceSites} LANDABLE · ${sec.risk}`, sx, plateY + 15);
   }
 
-  // Player ship marker
-  const sx = cx + state.ship.x * scale;
-  const sy = cy + state.ship.y * scale;
-  ctx.fillStyle = PALETTE.white;
-  ctx.strokeStyle = PALETTE.cyan;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(sx, sy, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Right-side Strategic Route Briefing Card (clean gap below radar and above dock panel)
-  const bx = w - 348;
-  const by = 212;
-  ctx.fillStyle = 'rgba(10, 18, 36, 0.95)';
-  ctx.strokeStyle = 'rgba(76, 232, 255, 0.54)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, 330, 310, 10);
-  ctx.fill();
-  ctx.stroke();
+  // Right-side Chamfered Grand Atlas & Field Codex Manifest
+  const bx = w - 332;
+  const by = 208;
+  const summary = getCodexSummary(state);
+  drawChamferedPanel(ctx, bx, by, 314, 304, 12, 'rgba(7, 15, 30, 0.96)', PALETTE.brass, 1.8);
 
   ctx.fillStyle = PALETTE.cyan;
   ctx.font = '700 13px "Segoe UI", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('TACTICAL STAR-CHART  [TAB]', bx + 16, by + 26);
+  ctx.fillText('GRAND ATLAS · 4 SECTORS [TAB]', bx + 16, by + 26);
 
-  ctx.fillStyle = PALETTE.muted;
-  ctx.font = '12px "Segoe UI", sans-serif';
-  ctx.fillText('RISK-REWARD EXPEDITION MANIFEST', bx + 16, by + 46);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = '700 11px "Segoe UI", sans-serif';
+  ctx.fillText(`FIELD CODEX: ${summary.worldsCharted}/${summary.totalWorlds} WORLDS · ${summary.coresDrilled}/${summary.totalSites} CORES`, bx + 16, by + 48);
 
-  state.planets.forEach((p, idx) => {
-    const ry = by + 74 + idx * 36;
-    ctx.fillStyle = p.scanned ? 'rgba(28, 212, 184, 0.14)' : 'rgba(242, 247, 255, 0.05)';
-    ctx.beginPath();
-    ctx.roundRect(bx + 14, ry - 15, 302, 30, 6);
-    ctx.fill();
+  // Codex Progress bar
+  ctx.fillStyle = 'rgba(4, 7, 16, 0.9)';
+  ctx.fillRect(bx + 16, by + 56, 282, 8);
+  ctx.fillStyle = PALETTE.teal;
+  ctx.fillRect(bx + 16, by + 56, 282 * (summary.pct / 100), 8);
 
-    ctx.fillStyle = p.scanned ? PALETTE.teal : PALETTE.white;
+  SECTORS.forEach((sec, idx) => {
+    const ry = by + 88 + idx * 44;
+    const isCur = sec.id === state.sectorId;
+    ctx.fillStyle = isCur ? 'rgba(91, 231, 255, 0.14)' : 'rgba(244, 248, 255, 0.04)';
+    ctx.fillRect(bx + 14, ry - 15, 286, 36);
+    ctx.strokeStyle = isCur ? PALETTE.cyan : 'rgba(216, 168, 92, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 14, ry - 15, 286, 36);
+
+    ctx.fillStyle = isCur ? PALETTE.cyan : PALETTE.white;
     ctx.font = '700 12px "Segoe UI", sans-serif';
-    ctx.fillText(`${p.name} (${p.zone})`, bx + 24, ry + 4);
+    ctx.fillText(`${sec.roman}. ${sec.name} (${sec.worldCount} Worlds)`, bx + 22, ry + 1);
+    ctx.fillStyle = PALETTE.muted;
+    ctx.font = '10.5px "Segoe UI", sans-serif';
+    ctx.fillText(sec.worldNames.slice(0, 3).join(' · '), bx + 22, ry + 15);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = p.scanned ? PALETTE.teal : PALETTE.amber;
-    ctx.fillText(p.scanned ? 'CHARTED' : `${p.value} cr`, bx + 304, ry + 4);
+    ctx.fillStyle = isCur ? PALETTE.teal : PALETTE.amber;
+    ctx.font = '700 10.5px "Segoe UI", sans-serif';
+    ctx.fillText(isCur ? 'ACTIVE' : sec.risk, bx + 292, ry + 1);
     ctx.textAlign = 'left';
   });
 
-  ctx.fillStyle = PALETTE.amber;
+  ctx.fillStyle = PALETTE.brass;
   ctx.font = '700 11px "Segoe UI", sans-serif';
-  ctx.fillText('TIP: Deploy Relay Buoys [B] to extend safe range!', bx + 16, by + 300);
+  ctx.fillText('PRESS [J] AT JUMP GATE TO ENTER NEXT SECTOR', bx + 16, by + 290);
   ctx.restore();
 }
