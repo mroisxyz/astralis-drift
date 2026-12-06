@@ -271,6 +271,9 @@ function applyShotPreset(state, shot) {
     addLog(state, 'Halcyon-III: Bioluminescent pelagic reefs & oxygen plumes', 'discovery');
     addLog(state, 'RELIC [CRYO-CONDENSER]: Oxygen consumption reduced by 25%', 'relic');
     addLog(state, 'Scanning Vespera-VI: Twin dust rings locked (78%) · [L] Land', 'info');
+    // Show clickable dual-scale landing button in bottom-right of cover shot
+    domRefs.btnLand.textContent = '[L] LAND ON VESPERA-VI';
+    domRefs.btnLand.classList.add('visible');
   } else if (shot === 'surface') {
     // 2-surface-rover.jpg: Dual-scale Surface Rover firing bright cyan beam into Halcyon-III bioluminescent crystals
     // with looming ringed gas giant + moon on horizon + active RELIC UNLOCKED: CRYO-CONDENSER card
@@ -410,11 +413,11 @@ function stepSimulation(state, dt) {
 function renderFrame(ctx, canvas, state) {
   if (state.viewMode === 'surface') {
     renderSurfaceMission(ctx, canvas, state);
+  } else if (state.starChartOpen) {
+    renderStarChartBackdrop(ctx, canvas, state);
+    renderStarChart(ctx, canvas, state);
   } else {
     renderSpaceScene(ctx, canvas, state);
-    if (state.starChartOpen) {
-      renderStarChart(ctx, canvas, state);
-    }
   }
   drawHUD(ctx, canvas, state);
 }

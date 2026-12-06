@@ -257,8 +257,8 @@ function renderStarChart(ctx, canvas, state) {
   const scale = mapRadius / WORLD_CONFIG.sectorRadius;
 
   ctx.save();
-  // Translucent tactical dark-navy glass backing keeping background nebula faintly visible
-  ctx.fillStyle = 'rgba(5, 10, 22, 0.84)';
+  // Clean translucent dark-navy glass backing over dedicated nebula+star backdrop (zero ghost labels)
+  ctx.fillStyle = 'rgba(5, 10, 22, 0.56)';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle tactical coordinate crosshair

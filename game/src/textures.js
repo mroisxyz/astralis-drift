@@ -151,10 +151,11 @@ function bakePlanetSprite(planet, seed) {
   return off;
 }
 
-// Bake a 3D-shaded rocky asteroid sprite with craters & directional starlight rim
+// Bake a razor-sharp 2x-supersampled faceted 3D asteroid sprite with craters & golden starlight rim
 function bakeAsteroidSprite(radius, seed) {
-  const r = Math.ceil(radius);
-  const pad = 3;
+  const scale = 2;
+  const r = Math.ceil(radius * scale);
+  const pad = 4;
   const size = (r + pad) * 2;
   const off = document.createElement('canvas');
   off.width = size;
@@ -165,27 +166,35 @@ function bakeAsteroidSprite(radius, seed) {
   const cx = size / 2;
   const cy = size / 2;
 
-  const rockDark = [28, 36, 54];
-  const rockLight = [138, 152, 178];
-  const warmRim = [245, 204, 146];
+  const rockDark = [24, 32, 48];
+  const rockMid = [82, 96, 122];
+  const rockLight = [168, 182, 206];
+  const warmRim = [255, 214, 148];
 
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const dx = (px - cx) / r;
       const dy = (py - cy) / r;
       const ang = Math.atan2(dy, dx);
-      const lump = 0.8 + 0.22 * fbm2D(Math.cos(ang) * 1.8 + 3, Math.sin(ang) * 1.8 + 3, seed, 3);
+      // Faceted rocky silhouette using quantized angular harmonics
+      const lump =
+        0.78 +
+        0.15 * Math.cos(ang * 3 + seed) +
+        0.09 * Math.sin(ang * 5 - seed * 1.7) +
+        0.06 * fbm2D(Math.cos(ang) * 2.2 + 3, Math.sin(ang) * 2.2 + 3, seed, 2);
       const d = Math.hypot(dx, dy) / lump;
       if (d > 1.0) continue;
 
       const dz = Math.sqrt(Math.max(0, 1 - d * d));
-      const crater = fbm2D(dx * 3.4 + 5, dy * 3.4 + 5, seed + 17, 3);
-      const ndl = Math.max(0, -dx * 0.62 - dy * 0.52 + dz * 0.58);
-      const shade = 0.22 + 0.85 * ndl;
-      let rgb = lerpRgb(rockDark, rockLight, crater * 0.95);
-      if (ndl > 0.72) rgb = lerpRgb(rgb, warmRim, (ndl - 0.72) * 1.4);
+      const crater = fbm2D(dx * 4.2 + 5, dy * 4.2 + 5, seed + 17, 3);
+      const pit = crater < 0.36 ? 0.52 : 1.0;
+      const ndl = Math.max(0, -dx * 0.65 - dy * 0.5 + dz * 0.56);
+      const shade = (0.2 + 0.9 * ndl) * pit;
+      let rgb = crater > 0.56 ? lerpRgb(rockMid, rockLight, (crater - 0.56) * 2.2) : lerpRgb(rockDark, rockMid, crater * 1.8);
+      if (ndl > 0.66) rgb = lerpRgb(rgb, warmRim, Math.min(1, (ndl - 0.66) * 2.1));
 
-      const alpha = d > 0.92 ? Math.max(0, (1 - d) / 0.08) : 1;
+      // Crisp 1-pixel rim edge instead of blurry feathering
+      const alpha = d > 0.97 ? Math.max(0, (1 - d) / 0.03) : 1;
       const idx = (py * size + px) * 4;
       data[idx] = Math.min(255, Math.round(rgb[0] * shade));
       data[idx + 1] = Math.min(255, Math.round(rgb[1] * shade));

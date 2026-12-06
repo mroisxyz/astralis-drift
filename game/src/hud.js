@@ -9,11 +9,23 @@ function drawHUD(ctx, canvas, state) {
   }
 
   // 1. Top-left Telemetry Instrument Cluster (legible even at 768x480!)
+  const activeRelicTags = Object.keys(state.relics).map((id) => {
+    const map = {
+      heat_shield: 'THERMAL',
+      cryo_scrubber: 'CRYO-O2',
+      fuel_injector: 'HE3-FUEL',
+      relay_core: 'RELAYS+2',
+      deep_optics: 'OPTICS+',
+      slipstream: 'SLIPSTRM',
+    };
+    return map[id] || id.toUpperCase();
+  });
+  const panelH = activeRelicTags.length > 0 ? 184 : 158;
   ctx.fillStyle = pal.panel;
-  ctx.strokeStyle = 'rgba(76, 232, 255, 0.52)';
+  ctx.strokeStyle = 'rgba(76, 232, 255, 0.56)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 298, 158, 10);
+  ctx.roundRect(16, 16, 302, panelH, 10);
   ctx.fill();
   ctx.stroke();
 
@@ -23,18 +35,36 @@ function drawHUD(ctx, canvas, state) {
   const modeTag = state.viewMode === 'surface' ? 'NR-04 ROVER // SURFACE' : 'KSV-04 NOCTURNE // TELEMETRY';
   ctx.fillText(modeTag, 30, 34);
 
-  drawGauge(ctx, 30, 54, 270, 12, ship.fuel / ship.maxFuel, ship.fuel < 26 ? pal.coral : pal.amber, `FUEL  ${Math.ceil(ship.fuel)} / ${ship.maxFuel}`);
-  drawGauge(ctx, 30, 88, 270, 12, ship.oxygen / ship.maxOxygen, ship.oxygen < 26 ? pal.coral : pal.cyan, `OXYGEN  ${Math.ceil(ship.oxygen)} / ${ship.maxOxygen}`);
-  drawGauge(ctx, 30, 122, 270, 8, ship.heat / 100, ship.heat > 60 ? pal.coral : pal.gold, `CORONA HEAT  ${Math.ceil(ship.heat)}%`);
+  drawGauge(ctx, 30, 54, 274, 12, ship.fuel / ship.maxFuel, ship.fuel < 26 ? pal.coral : pal.amber, `FUEL  ${Math.ceil(ship.fuel)} / ${ship.maxFuel}`);
+  drawGauge(ctx, 30, 88, 274, 12, ship.oxygen / ship.maxOxygen, ship.oxygen < 26 ? pal.coral : pal.cyan, `OXYGEN  ${Math.ceil(ship.oxygen)} / ${ship.maxOxygen}`);
+  drawGauge(ctx, 30, 122, 274, 8, ship.heat / 100, ship.heat > 60 ? pal.coral : pal.gold, `CORONA HEAT  ${Math.ceil(ship.heat)}%`);
 
   ctx.font = '700 12px "Segoe UI", sans-serif';
   ctx.fillStyle = pal.white;
-  const relicCount = Object.keys(state.relics).length;
+  const relicCount = activeRelicTags.length;
   ctx.fillText(`SAMPLES ${state.bankedCount}/6 · RELICS ${relicCount}/6`, 30, 154);
   ctx.fillStyle = pal.amber;
   ctx.textAlign = 'right';
-  ctx.fillText(`${state.credits} cr · [B]:${ship.buoysLeft}`, 300, 154);
+  ctx.fillText(`${state.credits} cr · [B]:${ship.buoysLeft}`, 304, 154);
   ctx.textAlign = 'left';
+
+  if (activeRelicTags.length > 0) {
+    let rxCursor = 30;
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    for (const tag of activeRelicTags.slice(0, 4)) {
+      const tw = ctx.measureText(tag).width + 12;
+      ctx.fillStyle = 'rgba(255, 182, 72, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 182, 72, 0.72)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(rxCursor, 165, tw, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = pal.gold;
+      ctx.fillText(tag, rxCursor + 6, 178);
+      rxCursor += tw + 6;
+    }
+  }
 
   // 2. Top-center Solar CME / Flare Countdown Badge
   drawSolarFlareBadge(ctx, canvas, state);

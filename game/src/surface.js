@@ -244,7 +244,7 @@ function renderSurfaceMission(ctx, canvas, state) {
   }
   ctx.globalAlpha = 1;
 
-  // Giant ringed gas giant & moon looming majestically on the horizon!
+  // Giant banded ringed gas giant & moon looming majestically on the horizon!
   ctx.save();
   const gx = w * 0.65;
   const gy = 252;
@@ -257,30 +257,47 @@ function renderSurfaceMission(ctx, canvas, state) {
   ctx.arc(gx, gy, gr * 1.9, 0, Math.PI * 2);
   ctx.fill();
 
-  // Back horizon ring
+  // Back horizon rings (twin translucent bands)
   ctx.translate(gx, gy);
   ctx.rotate(-0.26);
-  ctx.strokeStyle = 'rgba(255, 224, 165, 0.42)';
+  ctx.strokeStyle = 'rgba(255, 224, 165, 0.44)';
   ctx.lineWidth = 14;
   ctx.beginPath();
   ctx.ellipse(0, 0, gr * 2.25, gr * 0.42, 0, Math.PI, Math.PI * 2);
   ctx.stroke();
-
-  // Looming gas giant sphere
-  const gasGrad = ctx.createRadialGradient(-36, -34, 18, 0, 0, gr);
-  gasGrad.addColorStop(0, '#FFE4AA');
-  gasGrad.addColorStop(0.55, '#B67747');
-  gasGrad.addColorStop(1, '#1A1328');
-  ctx.fillStyle = gasGrad;
+  ctx.strokeStyle = 'rgba(197, 134, 75, 0.38)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(0, 0, gr, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(0, 0, gr * 1.88, gr * 0.35, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
 
-  // Front horizon ring passing over sphere
-  ctx.strokeStyle = 'rgba(255, 224, 165, 0.56)';
+  // Banded gas giant sphere using Vespera-VI's 3D sprite when available
+  const ringedSprite = state.planets[2] && state.planets[2].sprite;
+  if (ringedSprite) {
+    ctx.rotate(0.26);
+    ctx.drawImage(ringedSprite, -gr, -gr, gr * 2, gr * 2);
+    ctx.rotate(-0.26);
+  } else {
+    const gasGrad = ctx.createRadialGradient(-36, -34, 18, 0, 0, gr);
+    gasGrad.addColorStop(0, '#FFE4AA');
+    gasGrad.addColorStop(0.55, '#B67747');
+    gasGrad.addColorStop(1, '#1A1328');
+    ctx.fillStyle = gasGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, gr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Front horizon rings passing over sphere
+  ctx.strokeStyle = 'rgba(255, 224, 165, 0.62)';
   ctx.lineWidth = 14;
   ctx.beginPath();
   ctx.ellipse(0, 0, gr * 2.25, gr * 0.42, 0, 0, Math.PI);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(197, 134, 75, 0.45)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, gr * 1.88, gr * 0.35, 0, 0, Math.PI);
   ctx.stroke();
   ctx.restore();
 
@@ -350,7 +367,7 @@ function renderSurfaceMission(ctx, canvas, state) {
 
   // Luminous terrain rim highlight
   ctx.strokeStyle = biome.glowColor;
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 10) {
     const ty = sampleTerrainHeight(surface, x);
@@ -359,37 +376,100 @@ function renderSurfaceMission(ctx, canvas, state) {
   }
   ctx.stroke();
 
-  // 5. Orbital Shuttle / Launch Pad on the left
+  // Subsurface geological strata lines & bioluminescent alien flora/reefs along hills
+  ctx.strokeStyle = 'rgba(244, 248, 255, 0.08)';
+  ctx.lineWidth = 1.4;
+  for (const offset of [28, 62, 102]) {
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 16) {
+      const ty = sampleTerrainHeight(surface, x) + offset + Math.sin(x * 0.014 + offset) * 6;
+      if (x === 0) ctx.moveTo(x, ty);
+      else ctx.lineTo(x, ty);
+    }
+    ctx.stroke();
+  }
+
+  // Bioluminescent alien flora stalks & rising atmospheric geyser wisps
+  const floraSpots = [345, 392, 625, 650, 965, 995, 1185];
+  for (let i = 0; i < floraSpots.length; i++) {
+    const fx = floraSpots[i];
+    const fy = sampleTerrainHeight(surface, fx);
+    const stalkH = 18 + (i % 3) * 10;
+    ctx.strokeStyle = biome.glowColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.quadraticCurveTo(fx + (i % 2 === 0 ? 7 : -7), fy - stalkH * 0.5, fx + (i % 2 === 0 ? 3 : -4), fy - stalkH);
+    ctx.stroke();
+    ctx.fillStyle = biome.crystalColor;
+    ctx.beginPath();
+    ctx.arc(fx + (i % 2 === 0 ? 3 : -4), fy - stalkH, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 5. Detailed 4-Leg Orbital Lander Shuttle on the left landing pad
   const padY = sampleTerrainHeight(surface, surface.padX);
   ctx.save();
   ctx.translate(surface.padX, padY);
-  // Landing pad base
-  ctx.fillStyle = '#1B2D48';
+  // Landing pad base + amber guide lights
+  ctx.fillStyle = '#172740';
   ctx.strokeStyle = PALETTE.amber;
   ctx.lineWidth = 2;
-  ctx.fillRect(-52, -4, 104, 10);
-  ctx.strokeRect(-52, -4, 104, 10);
-  // Parked KSV-04 Lander Silhouette
-  ctx.fillStyle = '#DCE8F8';
-  ctx.strokeStyle = PALETTE.cyan;
-  ctx.lineWidth = 2;
+  ctx.fillRect(-58, -4, 116, 10);
+  ctx.strokeRect(-58, -4, 116, 10);
+
+  // Articulated landing struts
+  ctx.strokeStyle = '#9FB7D6';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, -64);
-  ctx.lineTo(24, -18);
-  ctx.lineTo(36, -6);
-  ctx.lineTo(-36, -6);
-  ctx.lineTo(-24, -18);
+  ctx.moveTo(-22, -22);
+  ctx.lineTo(-42, -4);
+  ctx.moveTo(22, -22);
+  ctx.lineTo(42, -4);
+  ctx.moveTo(-12, -20);
+  ctx.lineTo(-22, -4);
+  ctx.moveTo(12, -20);
+  ctx.lineTo(22, -4);
+  ctx.stroke();
+
+  // Golden descent engine bell & multi-hull crew cabin
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(-14, -22, 28, 12);
+  ctx.fillStyle = '#E4EEFA';
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, -76);
+  ctx.lineTo(18, -54);
+  ctx.lineTo(28, -22);
+  ctx.lineTo(-28, -22);
+  ctx.lineTo(-18, -54);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+
+  // Dark hull trim, cyan viewport, and top beacon mast
+  ctx.fillStyle = '#1D3250';
+  ctx.fillRect(-14, -48, 28, 18);
   ctx.fillStyle = PALETTE.cyan;
   ctx.beginPath();
-  ctx.arc(0, -34, 8, 0, Math.PI * 2);
+  ctx.roundRect(-10, -45, 20, 10, 4);
   ctx.fill();
+  ctx.strokeStyle = PALETTE.white;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -76);
+  ctx.lineTo(0, -88);
+  ctx.stroke();
   ctx.fillStyle = PALETTE.amber;
-  ctx.font = '700 11px "Segoe UI", sans-serif';
+  ctx.beginPath();
+  ctx.arc(0, -89, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = PALETTE.amber;
+  ctx.font = '700 12px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('KSV-04 LANDER · [L] ORBIT', 0, -74);
+  ctx.fillText('KSV-04 LANDER · [L] ORBIT', 0, -98);
   ctx.restore();
 
   // 6. Bioluminescent Exo-Sample Crystals & Ancient Relic Core
@@ -492,9 +572,9 @@ function renderSurfaceMission(ctx, canvas, state) {
   }
 
   ctx.save();
-  ctx.translate(rover.x, rover.y);
+  ctx.translate(rover.x, rover.y - 5);
   ctx.rotate(rover.pitch);
-  ctx.scale(rover.facing, 1);
+  ctx.scale(rover.facing * 1.32, 1.32);
 
   // Directional headlamp beam
   const lamp = ctx.createLinearGradient(22, -6, 155, 14);

@@ -437,6 +437,29 @@ function drawPlanets(ctx, state) {
       ctx.drawImage(p.sprite, -p.sprite.width / 2, -p.sprite.height / 2);
     }
 
+    // Relativistic polar jets & photon lensing ring on Singularity
+    if (p.kind === 'singularity') {
+      ctx.save();
+      ctx.rotate(p.ringTilt || 0.24);
+      const jetGrad = ctx.createLinearGradient(0, -p.radius * 2.5, 0, p.radius * 2.5);
+      jetGrad.addColorStop(0, 'rgba(168, 123, 255, 0)');
+      jetGrad.addColorStop(0.35, 'rgba(76, 232, 255, 0.32)');
+      jetGrad.addColorStop(0.5, 'rgba(255, 224, 240, 0.55)');
+      jetGrad.addColorStop(0.65, 'rgba(76, 232, 255, 0.32)');
+      jetGrad.addColorStop(1, 'rgba(168, 123, 255, 0)');
+      ctx.fillStyle = jetGrad;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(-14, -p.radius * 2.4);
+      ctx.lineTo(14, -p.radius * 2.4);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(14, p.radius * 2.4);
+      ctx.lineTo(-14, p.radius * 2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (p.hasRings) drawPlanetRings(ctx, p, true);
 
     // Orbiting moons
@@ -464,13 +487,39 @@ function drawPlanets(ctx, state) {
   }
 }
 
+function renderStarChartBackdrop(ctx, canvas, state) {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (state.nebulaBackdrop) {
+    ctx.drawImage(state.nebulaBackdrop, 0, 0, w, h);
+  } else {
+    ctx.fillStyle = PALETTE.void;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const spanX = w * 1.6;
+  const spanY = h * 1.6;
+  for (const s of state.stars) {
+    const sx = ((s.x % spanX) + spanX) % spanX - w * 0.3;
+    const sy = ((s.y % spanY) + spanY) % spanY - h * 0.3;
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = s.tint;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawAsteroids3D(ctx, state) {
   for (const a of state.asteroids) {
     ctx.save();
     ctx.translate(a.x, a.y);
     ctx.rotate(a.rot);
     if (a.sprite) {
-      ctx.drawImage(a.sprite, -a.sprite.width / 2, -a.sprite.height / 2);
+      // Draw 2x-supersampled sprite at crisp 1x world size
+      const dw = a.sprite.width * 0.5;
+      const dh = a.sprite.height * 0.5;
+      ctx.drawImage(a.sprite, -dw / 2, -dh / 2, dw, dh);
     }
     ctx.restore();
   }
