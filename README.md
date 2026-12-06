@@ -6,15 +6,16 @@
 
 Built for [make.fun's "Make the best space exploration game" bounty](https://make.fun/bounty/best-space-exploration-game-20261204-1200).
 
-**Kepler Nocturne** is an original offline 2D space exploration game built with procedural offscreen 3D-shaded planet textures, HTML5 Canvas, and WebAudio synthesis (zero external dependencies, zero network requests). Pilot the twin-boom survey vessel *KSV-04 Nocturne* across 3 concentric risk zones around the star **Kepler Prime** to chart 6 unique worlds, unlock ship-changing relics, solar-scoop fuel from the star's corona while managing heat, deploy deep-space Fuel/O2 Relay Buoys, and bank exo-samples at **Solace Station**.
+**Kepler Nocturne** is an original, strictly deterministic, offline **dual-scale** 2D/2.5D space exploration game built with pure HTML5 Canvas and procedural WebAudio synthesis (zero external dependencies, zero network requests). Pilot the twin-boom survey vessel *KSV-04 Nocturne* across 3 concentric risk zones around **Kepler Prime**, plot fuel/time trajectories via the Tactical Star-Chart, outrun sweeping **Solar CME radiation wavefronts**, land your **NR-04 Surface Rover** on 6 procedurally shaded worlds to extract bioluminescent crystal relics, deploy deep-space **Relay Buoys**, salvage derelict ship wrecks, and bank exo-samples at **Solace Station**.
 
 ## Controls
-- **`WASD` / `Arrow Keys`** (or click-hold on canvas): Inertial thrust & gravity-assisted drift
-- **`SPACE`** (hold): Project telemetry scan beam when inside a world's scan perimeter
-- **`B`**: Deploy a remote Fuel/O2 Relay Buoy in deep space
+- **`WASD` / `Arrow Keys`** (or click-hold on canvas): Inertial thrust with RCS banking in space; drive & thruster-hop on planetary surfaces
+- **`SPACE`** (hold): Project volumetric scan beam in orbit or crystal extraction laser on surface
+- **`L`**: Land **NR-04 Rover** on planetary surface (when in close orbit) / Launch back to orbit
+- **`TAB`**: Toggle full-system **Tactical Star-Chart** (Point of No Return, risk zones, plotted routes)
+- **`B`**: Deploy a remote Fuel/O2/Shelter **Relay Buoy** in deep space
 - **`1` / `2` / `3`**: Install ship upgrades while docked at Solace Station (Ion Drive, Cryo Tanks, Deep Array)
-- **`R`**: Instant restart
-- **`M`**: Mute / unmute procedural WebAudio
+- **`R`** / **`M`**: Instant restart / Mute procedural WebAudio
 
 ## How to Run
 - **Offline in desktop browser**: Open `game/index.html` directly via `file://` in Chrome or Edge.
@@ -23,17 +24,16 @@ Built for [make.fun's "Make the best space exploration game" bounty](https://mak
   MAKEFUN_OUTPUT_DIR=out node main.ts
   ```
 
-## How to Win
-Scan all **6 procedural worlds** (`Cinder-I`, `Halcyon-III`, `Vespera-VI`, `Glacies-VIII`, `Monolith-0`, `Erebus Rift`), harness their unlocked Relics, and return safely to **Solace Station** to bank `6/6` exo-samples before exhausting Oxygen, Fuel, or Corona Heat tolerance.
-
-## Architecture (`game/src/`)
-- `config.js` — Color palette, risk zones, upgrade catalog, and 6 world + relic definitions
-- `rng.js` — Deterministic Mulberry32 PRNG and 2D fBm value noise
-- `textures.js` — Procedural offscreen 3D-shaded planet sprite baker (Lambertian terminator + Fresnel atmosphere)
-- `world.js` — Star system, orbiting moons, nebulae, asteroid belts, and relay buoys
-- `ship.js` — Inertial physics, gravity assist, curved ion-drift trail, solar scooping, fuel return-range
-- `scanner.js` — Telemetry scan lock, shockwaves, relic bonuses, and discovery log
-- `audio.js` — Procedural WebAudio synthesizer
-- `render.js` — Layered space renderer (star corona, front/back planet rings, ship, scan cone)
-- `hud.js` — Diegetic telemetry gauges, tactical sector radar with fuel-range ring, discovery log, relic banner
-- `main.js` — Game loop, upgrade dock, keyboard/mouse controls, deterministic shot presets
+## Architecture (`game/src/` — 12 Modular Files)
+- `config.js` — Color palette, 3 risk zones, upgrade catalog, 6 worlds, and 6 surface biome palettes
+- `rng.js` — Strict deterministic Mulberry32 PRNG and 2D fBm value noise
+- `textures.js` — Procedural offscreen baker for volumetric nebulae, 3D-shaded planets, and cratered 3D asteroids
+- `world.js` — Star system, moons, dense asteroid belt, blinking derelict wrecks, comets, and cosmic dust
+- `route.js` — Plotted trajectories with fuel/ETA badges, high-contrast Point of No Return, Solar CME wavefront clock, and Tactical Star-Chart (`[TAB]`)
+- `surface.js` — Dual-scale 2.5D alien terrain heightmap, planetary horizon vista, and **NR-04 Surface Rover** gameplay (`[L]`)
+- `ship.js` — Newtonian inertial flight, gravity assist, RCS lateral thruster puffs, drift ribbon trail, derelict salvage, solar scoop, and relay buoys
+- `scanner.js` — Orbital telemetry scan lock, shockwaves, permanent Relic unlocks, and discovery log
+- `audio.js` — Procedural WebAudio synthesizer (zero wall-clock calls)
+- `render.js` — Layered cosmic renderer (volumetric nebulae, starlight lens flare, orbital ticks, planets, upscaled hero ship)
+- `hud.js` — High-contrast cockpit telemetry, Solar Flare countdown, Sector Radar, Discovery Log, and Relic cards
+- `main.js` — Main game loop, dual-scale landing transitions, upgrades, input, and deterministic screenshot choreography

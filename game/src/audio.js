@@ -1,11 +1,10 @@
-// Kepler Nocturne — Procedural WebAudio synthesizer (zero external audio files)
-window.KN = window.KN || {};
+// Kepler Nocturne V3 — Procedural WebAudio synthesizer (zero external files, zero wall-clock calls)
 
-KN.AudioEngine = class AudioEngine {
+class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.lastPulse = 0;
+    this.lastPulseSimTime = -1;
   }
 
   ensureContext() {
@@ -24,26 +23,25 @@ KN.AudioEngine = class AudioEngine {
   playTone(freq, duration, type = 'sine', gainVal = 0.08, endFreq = null) {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const start = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(freq, start);
     if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
     }
-    gain.gain.setValueAtTime(gainVal, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(gainVal, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration);
+    osc.start(start);
+    osc.stop(start + duration);
   }
 
-  playScanTick(progress) {
-    const now = performance.now();
-    if (now - this.lastPulse < 150) return;
-    this.lastPulse = now;
+  playScanTick(progress, simTime) {
+    if (simTime - this.lastPulseSimTime < 0.15) return;
+    this.lastPulseSimTime = simTime;
     this.playTone(320 + progress * 480, 0.09, 'triangle', 0.05);
   }
 
@@ -67,4 +65,4 @@ KN.AudioEngine = class AudioEngine {
     this.playTone(250, 0.25, 'sawtooth', 0.08, 105);
     setTimeout(() => this.playTone(155, 0.42, 'sawtooth', 0.07, 60), 200);
   }
-};
+}

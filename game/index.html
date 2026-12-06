@@ -3,25 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kepler Nocturne — Deep Space Exploration</title>
+  <title>Kepler Nocturne — Dual-Scale Deep Space Exploration</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="game-shell">
     <canvas id="game-canvas" width="1280" height="720" aria-label="Kepler Nocturne space exploration game"></canvas>
 
+    <button id="btn-land" class="land-btn" type="button">[L] LAND ON SURFACE</button>
+
     <div id="overlay-title" class="overlay visible">
       <div class="card">
-        <div class="eyebrow">SECTOR KEPLER RIFT // KSV-04</div>
+        <div class="eyebrow">SECTOR KEPLER RIFT // KSV-04 &amp; NR-04 ROVER</div>
         <h1>KEPLER NOCTURNE</h1>
-        <p class="subtitle">Chart 6 procedural worlds across 3 risk zones, unlock ship-changing relics, solar-scoop fuel from Kepler Prime, and deploy deep-space relay buoys.</p>
+        <p class="subtitle">Pilot across 3 cosmic risk zones, land your surface rover on alien worlds, outrun Solar CME flares, deploy Relay Buoys, and claim ship-altering relics.</p>
         <div class="controls-grid">
-          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd><span>Inertial Thrust &amp; Drift</span></div>
-          <div><kbd>SPACE</kbd><span>Hold to Scan Worlds</span></div>
-          <div><kbd>B</kbd><span>Deploy Fuel/O2 Relay Buoy</span></div>
-          <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd><span>Station Upgrades</span></div>
-          <div><kbd>R</kbd><span>Instant Restart</span></div>
-          <div><kbd>M</kbd><span>Mute Procedural Audio</span></div>
+          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd><span>Thrust / Drive Rover</span></div>
+          <div><kbd>SPACE</kbd><span>Scan / Extract Crystal</span></div>
+          <div><kbd>L</kbd><span>Land Rover / Launch Orbit</span></div>
+          <div><kbd>TAB</kbd><span>Tactical Star-Chart</span></div>
+          <div><kbd>B</kbd><span>Deploy Relay Buoy</span></div>
+          <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> / <kbd>R</kbd><span>Upgrades / Restart</span></div>
         </div>
         <button id="btn-launch" class="primary-btn" type="button">LAUNCH EXPEDITION</button>
       </div>
@@ -63,6 +65,8 @@
   <script src="src/rng.js"></script>
   <script src="src/textures.js"></script>
   <script src="src/world.js"></script>
+  <script src="src/route.js"></script>
+  <script src="src/surface.js"></script>
   <script src="src/ship.js"></script>
   <script src="src/scanner.js"></script>
   <script src="src/audio.js"></script>

@@ -1,19 +1,20 @@
-// Kepler Nocturne — Ship inertial flight, gravity assist, solar scoop, drift trail, and relay buoys
-window.KN = window.KN || {};
+// Kepler Nocturne V3 — Ship inertial flight, RCS lateral puffs, derelict salvage, gravity assist, solar scoop
 
-KN.createShip = function createShip(outpost) {
+function createShip(outpost) {
   return {
-    x: outpost.x + 28,
-    y: outpost.y + 42,
+    x: outpost.x + 30,
+    y: outpost.y + 44,
     vx: 0,
     vy: 0,
     angle: -0.9,
+    prevAngle: -0.9,
     fuel: 100,
     maxFuel: 100,
     oxygen: 100,
     maxOxygen: 100,
     heat: 0,
     thrusting: false,
+    rcsSide: 0, // -1 left bank, 1 right bank, 0 neutral
     scooping: false,
     docked: true,
     nearBuoy: false,
@@ -22,38 +23,55 @@ KN.createShip = function createShip(outpost) {
     buoysLeft: 1,
     trail: [],
   };
-};
+}
 
-// Estimate safe flight radius remaining on current fuel (visualized as Point-of-No-Return arc)
-KN.computeFuelRange = function computeFuelRange(state) {
+function deployRelayBuoy(state) {
   const ship = state.ship;
-  const fuelBurn = state.relics.fuel_injector ? 4.9 : 6.3;
-  const topSpeed = (290 + (state.upgrades.thrusters - 1) * 55) * (state.relics.slipstream ? 1.25 : 1);
-  return Math.max(80, (ship.fuel / fuelBurn) * topSpeed * 0.62);
-};
-
-KN.deployRelayBuoy = function deployRelayBuoy(state) {
-  const ship = state.ship;
-  if (state.mode !== 'playing' || ship.docked || ship.buoysLeft <= 0) return false;
+  if (state.mode !== 'playing' || state.viewMode !== 'space' || ship.docked || ship.buoysLeft <= 0) {
+    return false;
+  }
   ship.buoysLeft -= 1;
-  state.buoys.push({
-    x: ship.x,
-    y: ship.y,
-    pulse: 0,
-    label: `RELAY-${state.buoys.length + 1}`,
-  });
-  KN.spawnShockwave(state, ship.x, ship.y, KN.PALETTE.amber, 110);
-  KN.addLog(state, `Deployed ${state.buoys[state.buoys.length - 1].label}: remote Fuel/O2 tether active.`, 'relic');
-  KN.addPopup(state, ship.x, ship.y - 26, 'RELAY BUOY DEPLOYED', KN.PALETTE.amber);
+  const label = `RELAY-${state.buoys.length + 1}`;
+  state.buoys.push({ x: ship.x, y: ship.y, pulse: 0, label });
+  spawnShockwave(state, ship.x, ship.y, PALETTE.amber, 125);
+  addLog(state, `Deployed ${label}: remote Fuel/O2 tether & flare shelter active.`, 'relic');
+  addPopup(state, ship.x, ship.y - 30, `${label} DEPLOYED`, PALETTE.amber);
   state.audio.playDock();
   return true;
-};
+}
 
-KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, dt) {
+function findLandablePlanet(state) {
   const ship = state.ship;
-  const cfg = KN.WORLD_CONFIG;
-  const accel = (265 + (state.upgrades.thrusters - 1) * 62) * (state.relics.slipstream ? 1.15 : 1);
-  const maxSpeed = (295 + (state.upgrades.thrusters - 1) * 55) * (state.relics.slipstream ? 1.25 : 1);
+  for (const p of state.planets) {
+    const dist = Math.hypot(p.x - ship.x, p.y - ship.y);
+    if (dist <= p.landRadius) return p;
+  }
+  return null;
+}
+
+function spawnRcsPuff(state, ship, side) {
+  const rng = state.rng;
+  const perp = ship.angle + side * (Math.PI / 2);
+  const px = ship.x + Math.cos(ship.angle) * 10 + Math.cos(perp) * 14;
+  const py = ship.y + Math.sin(ship.angle) * 10 + Math.sin(perp) * 14;
+  spawnParticle(
+    state,
+    px,
+    py,
+    Math.cos(perp) * (75 + rng() * 55) + ship.vx * 0.25,
+    Math.sin(perp) * (75 + rng() * 55) + ship.vy * 0.25,
+    rng() > 0.35 ? '#E6FAFF' : PALETTE.cyan,
+    2.2 + rng() * 1.8,
+    0.28 + rng() * 0.16
+  );
+}
+
+function updateShipPhysics(state, keys, pointer, canvas, dt) {
+  const ship = state.ship;
+  const rng = state.rng;
+  const cfg = WORLD_CONFIG;
+  const accel = (275 + (state.upgrades.thrusters - 1) * 62) * (state.relics.slipstream ? 1.15 : 1);
+  const maxSpeed = (305 + (state.upgrades.thrusters - 1) * 56) * (state.relics.slipstream ? 1.25 : 1);
   const fuelBurn = state.relics.fuel_injector ? 4.9 : 6.3;
   const o2Drain = state.relics.cryo_scrubber ? 1.55 : 2.05;
 
@@ -70,59 +88,72 @@ KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, 
     const dx = wx - ship.x;
     const dy = wy - ship.y;
     const len = Math.hypot(dx, dy);
-    if (len > 26) {
+    if (len > 28) {
       ix = dx / len;
       iy = dy / len;
     }
   }
 
+  ship.prevAngle = ship.angle;
+  ship.rcsSide = 0;
   const mag = Math.hypot(ix, iy);
   ship.thrusting = false;
+
   if (mag > 0.01 && ship.fuel > 0) {
     ix /= mag;
     iy /= mag;
     ship.vx += ix * accel * dt;
     ship.vy += iy * accel * dt;
-    ship.angle = Math.atan2(iy, ix);
+    const targetAng = Math.atan2(iy, ix);
+    let diff = targetAng - ship.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    ship.angle += diff * Math.min(1, dt * 10);
+
+    if (Math.abs(diff) > 0.14) {
+      ship.rcsSide = diff > 0 ? -1 : 1;
+      spawnRcsPuff(state, ship, ship.rcsSide);
+    }
+
     ship.fuel = Math.max(0, ship.fuel - fuelBurn * dt);
     ship.thrusting = true;
 
-    const tailX = ship.x - Math.cos(ship.angle) * 18;
-    const tailY = ship.y - Math.sin(ship.angle) * 18;
-    KN.spawnParticle(
+    const tailX = ship.x - Math.cos(ship.angle) * 24;
+    const tailY = ship.y - Math.sin(ship.angle) * 24;
+    spawnParticle(
       state,
-      tailX + (Math.random() - 0.5) * 5,
-      tailY + (Math.random() - 0.5) * 5,
-      -Math.cos(ship.angle) * (100 + Math.random() * 70) + ship.vx * 0.25,
-      -Math.sin(ship.angle) * (100 + Math.random() * 70) + ship.vy * 0.25,
-      Math.random() > 0.35 ? KN.PALETTE.amber : KN.PALETTE.cyan,
-      2.4 + Math.random() * 2.2,
-      0.38 + Math.random() * 0.22
+      tailX + (rng() - 0.5) * 6,
+      tailY + (rng() - 0.5) * 6,
+      -Math.cos(ship.angle) * (110 + rng() * 75) + ship.vx * 0.25,
+      -Math.sin(ship.angle) * (110 + rng() * 75) + ship.vy * 0.25,
+      rng() > 0.32 ? PALETTE.amber : PALETTE.cyan,
+      2.6 + rng() * 2.4,
+      0.4 + rng() * 0.24
     );
   }
 
-  // Gentle planetary & singularity gravity assist (slingshot)
+  // Planetary & singularity gravity assist (slingshot)
   for (const p of state.planets) {
     const dx = p.x - ship.x;
     const dy = p.y - ship.y;
     const dist = Math.hypot(dx, dy);
-    if (dist > p.radius + 16 && dist < p.radius + 230) {
+    if (dist > p.radius + 18 && dist < p.radius + 250) {
       const pull = (p.gravity / (dist * dist)) * dt;
       ship.vx += (dx / dist) * pull;
       ship.vy += (dy / dist) * pull;
     }
-    if (dist < p.radius + 14 && dist > 0.01) {
+    if (dist < p.radius + 18 && dist > 0.01) {
       const nx = -dx / dist;
       const ny = -dy / dist;
-      ship.x = p.x + nx * (p.radius + 14);
-      ship.y = p.y + ny * (p.radius + 14);
-      ship.vx = nx * 90;
-      ship.vy = ny * 90;
+      ship.x = p.x + nx * (p.radius + 18);
+      ship.y = p.y + ny * (p.radius + 18);
+      ship.vx = nx * 92;
+      ship.vy = ny * 92;
     }
   }
 
   // Space drag & speed cap
-  const drag = Math.pow(0.62, dt);
+  const drag = Math.pow(0.64, dt);
   ship.vx *= drag;
   ship.vy *= drag;
   const speed = Math.hypot(ship.vx, ship.vy);
@@ -134,35 +165,49 @@ KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, 
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
 
-  // Record curved ion-drift ribbon trail
+  // Record curved luminous ion-drift ribbon trail
   if (speed > 14) {
     ship.trail.push({ x: ship.x, y: ship.y, thrusting: ship.thrusting });
-    if (ship.trail.length > 44) ship.trail.shift();
-  } else if (ship.trail.length > 0 && Math.random() < 0.3) {
+    if (ship.trail.length > 52) ship.trail.shift();
+  } else if (ship.trail.length > 0 && rng() < 0.28) {
     ship.trail.shift();
+  }
+
+  // Derelict wreck salvage on close flyby
+  for (const d of state.derelicts) {
+    if (d.salvaged) continue;
+    if (Math.hypot(ship.x - d.x, ship.y - d.y) < 58) {
+      d.salvaged = true;
+      ship.fuel = Math.min(ship.maxFuel, ship.fuel + d.fuelReward);
+      state.credits += d.credits;
+      spawnShockwave(state, d.x, d.y, PALETTE.amber, 95);
+      addLog(state, `Salvaged ${d.name}: +${d.fuelReward} Fuel & +${d.credits} cr.`, 'bank');
+      addPopup(state, d.x, d.y - 24, `+${d.fuelReward} FUEL · +${d.credits} CR`, PALETTE.amber);
+      state.audio.playDock();
+    }
   }
 
   // Solar corona scoop & star boundary
   const starDist = Math.hypot(ship.x, ship.y);
   ship.scooping = false;
-  if (starDist < cfg.starRadius + 18 && starDist > 0.01) {
+  if (starDist < cfg.starRadius + 20 && starDist > 0.01) {
     const nx = ship.x / starDist;
     const ny = ship.y / starDist;
-    ship.x = nx * (cfg.starRadius + 18);
-    ship.y = ny * (cfg.starRadius + 18);
-    ship.vx = nx * 160;
-    ship.vy = ny * 160;
+    ship.x = nx * (cfg.starRadius + 20);
+    ship.y = ny * (cfg.starRadius + 20);
+    ship.vx = nx * 165;
+    ship.vy = ny * 165;
     ship.heat = Math.min(100, ship.heat + 28);
     state.camera.shake = 10;
     state.audio.playBump();
   } else if (starDist < cfg.solarScoopRadius) {
     ship.scooping = true;
-    const scoopRate = state.relics.heat_shield ? 34 : 23;
+    const scoopRate = state.relics.heat_shield ? 35 : 24;
     const heatRate = state.relics.heat_shield ? 11 : 19;
     ship.fuel = Math.min(ship.maxFuel, ship.fuel + scoopRate * dt);
     ship.heat = Math.min(100, ship.heat + heatRate * dt);
     if (ship.heat >= 100) {
-      KN.triggerEnd(state, false, 'Hull overheated inside Kepler Prime solar corona.');
+      triggerEnd(state, false, 'Hull overheated inside Kepler Prime solar corona.');
       return;
     }
   } else {
@@ -175,27 +220,27 @@ KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, 
     const ny = ship.y / starDist;
     ship.x = nx * cfg.sectorRadius;
     ship.y = ny * cfg.sectorRadius;
-    ship.vx -= nx * 130;
-    ship.vy -= ny * 130;
+    ship.vx -= nx * 135;
+    ship.vy -= ny * 135;
   }
 
-  // Asteroid collisions
+  // 3D asteroid collisions
   for (const a of state.asteroids) {
     const dx = ship.x - a.x;
     const dy = ship.y - a.y;
     const dist = Math.hypot(dx, dy);
-    const minDist = a.r + 14;
+    const minDist = a.r + 18;
     if (dist < minDist && dist > 0.01 && !ship.docked) {
       const nx = dx / dist;
       const ny = dy / dist;
       ship.x = a.x + nx * minDist;
       ship.y = a.y + ny * minDist;
-      ship.vx = nx * 145;
-      ship.vy = ny * 145;
+      ship.vx = nx * 150;
+      ship.vy = ny * 150;
       ship.oxygen = Math.max(0, ship.oxygen - 6);
       state.camera.shake = 8;
       state.audio.playBump();
-      KN.addPopup(state, ship.x, ship.y - 20, '-6 O2 IMPACT', KN.PALETTE.coral);
+      addPopup(state, ship.x, ship.y - 24, '-6 O2 IMPACT', PALETTE.coral);
     }
   }
 
@@ -208,7 +253,7 @@ KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, 
   if (ship.docked) {
     ship.fuel = Math.min(ship.maxFuel, ship.fuel + 60 * dt);
     ship.oxygen = Math.min(ship.maxOxygen, ship.oxygen + 60 * dt);
-    ship.heat = Math.max(0, ship.heat - 40 * dt);
+    ship.heat = Math.max(0, ship.heat - 42 * dt);
     ship.driftGrace = 0;
 
     if (state.cargo.length > 0) {
@@ -221,36 +266,37 @@ KN.updateShipPhysics = function updateShipPhysics(state, keys, pointer, canvas, 
       state.cargo = [];
       state.credits += earned;
       state.audio.playDiscovery();
-      KN.spawnShockwave(state, state.outpost.x, state.outpost.y, KN.PALETTE.amber, 160);
-      KN.addLog(state, `Solace Station: Banked exo-samples (+${earned} cr, ${state.bankedCount}/6).`, 'bank');
-      KN.addPopup(state, ship.x, ship.y - 34, `+${earned} CR BANKED`, KN.PALETTE.amber);
+      spawnShockwave(state, state.outpost.x, state.outpost.y, PALETTE.amber, 175);
+      addLog(state, `Solace Station: Banked exo-samples (+${earned} cr, ${state.bankedCount}/6).`, 'bank');
+      addPopup(state, ship.x, ship.y - 38, `+${earned} CR BANKED`, PALETTE.amber);
       if (state.bankedCount >= state.planets.length) {
-        KN.triggerEnd(state, true, 'All 6 Kepler Rift worlds charted and safely banked at Solace Station.');
+        triggerEnd(state, true, 'All 6 Kepler Rift worlds charted and safely banked at Solace Station.');
         return;
       }
     } else if (!wasDocked) {
       state.audio.playDock();
     }
-    KN.syncDockUI(state);
+    syncDockUI(state);
   } else {
-    if (wasDocked) KN.syncDockUI(state);
+    if (wasDocked) syncDockUI(state);
     if (ship.nearBuoy) {
-      ship.fuel = Math.min(ship.maxFuel, ship.fuel + 30 * dt);
-      ship.oxygen = Math.min(ship.maxOxygen, ship.oxygen + 36 * dt);
+      ship.fuel = Math.min(ship.maxFuel, ship.fuel + 32 * dt);
+      ship.oxygen = Math.min(ship.maxOxygen, ship.oxygen + 38 * dt);
+      ship.heat = Math.max(0, ship.heat - 24 * dt);
       ship.driftGrace = 0;
     } else {
       ship.oxygen = Math.max(0, ship.oxygen - o2Drain * dt);
       if (ship.oxygen <= 0) {
-        KN.triggerEnd(state, false, 'Oxygen exhausted in deep space before reaching Solace Station.');
+        triggerEnd(state, false, 'Oxygen exhausted in deep space before reaching Solace Station.');
         return;
       }
       if (ship.fuel <= 0) {
         ship.driftGrace += dt;
         if (speed < 18 && ship.driftGrace > 1.8) {
-          KN.triggerEnd(state, false, 'Fuel depleted outside docking & relay range.');
+          triggerEnd(state, false, 'Fuel depleted outside docking & relay range.');
           return;
         }
       }
     }
   }
-};
+}

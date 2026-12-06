@@ -1,5 +1,5 @@
-// Astralis Drift — make.fun program/v1 entrypoint (Node 22+)
-// Copies static game files and gameplay screenshots to /output (or MAKEFUN_OUTPUT_DIR)
+// Kepler Nocturne V3 — make.fun program/v1 entrypoint (Node 22+)
+// Copies static game files and 4 deterministic screenshots to /output (or MAKEFUN_OUTPUT_DIR)
 // and generates /output/dossier.json using the unmodified vendored makefun-game library.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';

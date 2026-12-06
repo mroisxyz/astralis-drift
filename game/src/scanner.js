@@ -1,24 +1,23 @@
-// Kepler Nocturne — Planetary scanner, shockwaves, relic unlocks, and discovery log
-window.KN = window.KN || {};
+// Kepler Nocturne V3 — Planetary scanner, shockwaves, relic unlocks, and discovery log
 
-KN.addLog = function addLog(state, text, kind = 'info') {
+function addLog(state, text, kind = 'info') {
   state.log.unshift({ text, kind });
   if (state.log.length > 5) state.log.pop();
-};
+}
 
-KN.addPopup = function addPopup(state, x, y, text, color) {
-  state.popups.push({ x, y, text, color: color || KN.PALETTE.amber, life: 1.7, maxLife: 1.7 });
-};
+function addPopup(state, x, y, text, color) {
+  state.popups.push({ x, y, text, color: color || PALETTE.amber, life: 1.7, maxLife: 1.7 });
+}
 
-KN.spawnParticle = function spawnParticle(state, x, y, vx, vy, color, size, life) {
+function spawnParticle(state, x, y, vx, vy, color, size, life) {
   state.particles.push({ x, y, vx, vy, color, size, life, maxLife: life });
-};
+}
 
-KN.spawnShockwave = function spawnShockwave(state, x, y, color, maxRadius) {
+function spawnShockwave(state, x, y, color, maxRadius) {
   state.shockwaves.push({ x, y, color, radius: 14, maxRadius, life: 1.0, maxLife: 1.0 });
-};
+}
 
-KN.applyRelicBonus = function applyRelicBonus(state, planet) {
+function applyRelicBonus(state, planet) {
   const relic = planet.relic;
   if (!relic || state.relics[relic.id]) return;
   state.relics[relic.id] = true;
@@ -29,13 +28,14 @@ KN.applyRelicBonus = function applyRelicBonus(state, planet) {
     world: planet.name,
     name: relic.name,
     effect: relic.effect,
-    timer: 5.5,
+    timer: 6.0,
   };
-  KN.addLog(state, `RELIC [${relic.name}]: ${relic.effect}`, 'relic');
-};
+  addLog(state, `RELIC [${relic.name}]: ${relic.effect}`, 'relic');
+}
 
-KN.updateScanner = function updateScanner(state, keys, dt) {
+function updateScanner(state, keys, dt) {
   const ship = state.ship;
+  const rng = state.rng;
   const opticsSpeed = state.relics.deep_optics ? 1.3 : 1.0;
   const opticsRange = state.relics.deep_optics ? 55 : 0;
   const scanRate = (1 + (state.upgrades.scanner - 1) * 0.35) * opticsSpeed;
@@ -51,19 +51,19 @@ KN.updateScanner = function updateScanner(state, keys, dt) {
     if (dist <= effectiveRange && wantScan) {
       ship.scanningPlanetId = p.id;
       p.scanProgress = Math.min(1, p.scanProgress + (dt * scanRate) / p.scanTime);
-      state.audio.playScanTick(p.scanProgress);
+      state.audio.playScanTick(p.scanProgress, state.time);
 
-      if (Math.random() < 0.55) {
+      if (rng() < 0.6) {
         const ang = Math.atan2(p.y - ship.y, p.x - ship.x);
-        KN.spawnParticle(
+        spawnParticle(
           state,
           p.x - Math.cos(ang) * p.radius,
           p.y - Math.sin(ang) * p.radius,
-          -Math.cos(ang) * 75 + (Math.random() - 0.5) * 32,
-          -Math.sin(ang) * 75 + (Math.random() - 0.5) * 32,
-          KN.PALETTE.cyan,
-          2.3,
-          0.45
+          -Math.cos(ang) * 78 + (rng() - 0.5) * 36,
+          -Math.sin(ang) * 78 + (rng() - 0.5) * 36,
+          PALETTE.cyan,
+          2.5,
+          0.48
         );
       }
 
@@ -72,18 +72,18 @@ KN.updateScanner = function updateScanner(state, keys, dt) {
         state.cargo.push(p);
         state.camera.shake = 8;
         state.audio.playDiscovery();
-        KN.spawnShockwave(state, p.x, p.y, KN.PALETTE.cyan, p.radius + 170);
-        KN.addLog(state, `${p.name}: ${p.finding}`, 'discovery');
-        KN.addPopup(state, p.x, p.y - p.radius - 20, `SAMPLE +${p.value} CR`, KN.PALETTE.cyan);
-        KN.applyRelicBonus(state, p);
+        spawnShockwave(state, p.x, p.y, PALETTE.cyan, p.radius + 180);
+        addLog(state, `${p.name}: ${p.finding}`, 'discovery');
+        addPopup(state, p.x, p.y - p.radius - 22, `SAMPLE +${p.value} CR`, PALETTE.cyan);
+        applyRelicBonus(state, p);
       }
     } else if (p.scanProgress > 0) {
       p.scanProgress = Math.max(0, p.scanProgress - dt * 0.22);
     }
   }
-};
+}
 
-KN.updateEffects = function updateEffects(state, dt) {
+function updateEffects(state, dt) {
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const pt = state.particles[i];
     pt.x += pt.vx * dt;
@@ -111,4 +111,4 @@ KN.updateEffects = function updateEffects(state, dt) {
   state.camera.x += (state.ship.x - state.camera.x) * Math.min(1, dt * 5.5);
   state.camera.y += (state.ship.y - state.camera.y) * Math.min(1, dt * 5.5);
   state.camera.shake = Math.max(0, state.camera.shake - 22 * dt);
-};
+}
